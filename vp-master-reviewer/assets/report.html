@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>$title</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper:#fff;
+    --canvas:#f6f5f2;
+    --ink:#1f232b;
+    --muted:#555a62;
+    --line:#dfddd6;
+    --accent:#a34019;
+    --accent-dark:#803012;
+    --tint:#fff3e9;
+  }
+  * { box-sizing:border-box; }
+  html { scroll-padding-top:1.25rem; }
+  body { margin:0; background:var(--canvas); color:var(--ink); font:16px/1.65 "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif; }
+  a { color:var(--accent-dark); text-underline-offset:.2em; }
+  button, a { -webkit-tap-highlight-color:transparent; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline:3px solid #aa461d; outline-offset:4px; }
+  h1, h2, p, figure { margin:0; }
+  .frame { width:min(1380px, calc(100% - 3rem)); margin:auto; }
+  .hero { border-top:5px solid var(--accent); border-bottom:1px solid var(--line); background:var(--paper); }
+  .hero-content { padding:2.6rem 0 2rem; }
+  .doc-no { display:block; margin-bottom:.5rem; color:var(--accent-dark); font:600 .86rem/1.4 Consolas, monospace; overflow-wrap:anywhere; }
+  h1 { font-size:clamp(1.85rem,4vw,3.1rem); letter-spacing:-.035em; line-height:1.15; }
+  .verdict { margin-top:1rem; max-width:54rem; color:var(--muted); }
+  .verdict strong { color:var(--ink); }
+  .source-links { display:flex; flex-wrap:wrap; gap:.4rem 1.3rem; margin-top:1rem; font-size:.89rem; }
+  .layout { display:grid; grid-template-columns:245px minmax(0,1fr); gap:2rem; padding:1.7rem 0 3rem; }
+  .sidebar { align-self:start; position:sticky; top:1.2rem; }
+  .sidebar ol { list-style:none; margin:.65rem 0 0; padding:0; }
+  .sidebar li + li { border-top:1px solid var(--line); }
+  .sidebar a { display:flex; gap:.62rem; align-items:baseline; text-decoration:none; padding:.54rem .25rem; font-size:.92rem; line-height:1.45; color:var(--ink); }
+  .sidebar a:hover { color:var(--accent-dark); text-decoration:underline; }
+  .num { color:var(--accent-dark); font:600 .82rem/1.4 Consolas, monospace; flex:none; }
+  .copy { background:var(--accent-dark); border:1px solid transparent; border-radius:.42rem; color:#fff; cursor:pointer; font-family:inherit; font-size:.87rem; line-height:1.3; font-weight:600; min-height:40px; padding:.48rem .88rem; white-space:nowrap; }
+  .copy:hover { background:#64250d; }
+  .copy-all { width:100%; }
+  #copy-status { font-size:.85rem; margin:.43rem 0; color:var(--accent-dark); min-height:1.35rem; }
+  .issue { background:var(--paper); border:1px solid var(--line); border-radius:.7rem; padding:1.45rem; }
+  .issue + .issue { margin-top:1.15rem; }
+  .issue:target { border-color:#bd6037; box-shadow:0 0 0 2px #f5e0d4; }
+  .issue-heading { display:flex; gap:.65rem; align-items:baseline; }
+  .affected { display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .55rem; margin:.72rem 0 0; font-size:.87rem; }
+  .affected strong { color:var(--muted); margin-right:.2rem; }
+  .reference-code { color:var(--accent-dark); background:var(--tint); border:1px solid #efd1bc; padding:.12rem .45rem; border-radius:.3rem; overflow-wrap:anywhere; }
+  .affected-index { padding:.72rem 1rem; margin:0 0 1rem; background:var(--paper); border:1px solid var(--line); border-radius:.55rem; }
+  .affected-scroll { max-height:23rem; overflow:auto; margin-top:.45rem; }
+  .affected-index table { border-collapse:collapse; width:100%; text-align:left; }
+  .affected-index th, .affected-index td { padding:.3rem .5rem; overflow-wrap:anywhere; border-bottom:1px solid var(--line); }
+  .affected-index td a { margin-right:.45rem; }
+  h2 { font-size:clamp(1.14rem,2.3vw,1.55rem); line-height:1.35; letter-spacing:-.018em; }
+  .group { color:var(--muted); font-size:.74rem; margin-left:auto; white-space:nowrap; }
+  .locations { display:grid; grid-template-columns:max-content 1fr; gap:.16rem .75rem; margin:.83rem 0; font-size:.88rem; }
+  .locations dt { font-weight:650; color:var(--muted); }
+  .locations dd { margin:0; overflow-wrap:anywhere; }
+  .finding { line-height:1.65; }
+  .comment { margin:1.02rem 0; padding:.75rem .9rem .85rem; border:1px solid #efd1bc; border-radius:.5rem; background:var(--tint); }
+  .comment-head { display:flex; justify-content:space-between; gap:.6rem; align-items:center; margin-bottom:.4rem; color:var(--accent-dark); }
+  .comment-text { font-size:1rem; line-height:1.55; overflow-wrap:anywhere; white-space:pre-line; }
+  .evidence { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; }
+  .shot { border:1px solid var(--line); border-radius:.42rem; overflow:hidden; margin:0; min-width:0; }
+  .shot.large { grid-column:1 / -1; }
+  .shot-btn { display:block; width:100%; padding:.3rem; margin:0; border:0; background:#fff; color:inherit; text-align:left; cursor:zoom-in; }
+  .shot-btn img { max-width:100%; width:100%; height:auto; display:block; }
+  .shot-btn:hover { background:#fbf5ee; }
+  .shot-btn:focus-visible { outline-offset:-3px; }
+  figcaption { border-top:1px solid var(--line); background:#faf9f6; font-size:.85rem; padding:.5rem .65rem; line-height:1.45; }
+  figcaption a { display:inline-block; font-weight:650; margin-right:.4rem; }
+  details { margin-top:.9rem; font-size:.9rem; }
+  summary { cursor:pointer; color:var(--accent-dark); width:fit-content; font-weight:600; }
+  details p { margin-top:.35rem; color:var(--muted); }
+  .footer { border-top:1px solid var(--line); color:var(--muted); font-size:.85rem; padding:1rem 0 2.2rem; }
+  dialog { max-width:min(92vw,1350px); max-height:92vh; padding:.8rem; border:1px solid var(--line); border-radius:.65rem; background:#fff; }
+  dialog::backdrop { background:#161a20b8; }
+  .dialog-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding-bottom:.4rem; }
+  .dialog-img { max-width:100%; width:auto; min-width:min(45vw,560px); max-height:77vh; object-fit:contain; display:block; margin:auto; }
+  .close { border:1px solid var(--line); border-radius:.4rem; background:#fff; color:var(--ink); font:inherit; cursor:pointer; padding:.15rem .65rem; white-space:nowrap; }
+  @media (max-width:920px) {
+    .layout { grid-template-columns:1fr; gap:1rem; }
+    .sidebar { position:static; }
+    .copy-all { width:auto; }
+    .sidebar ol { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1rem; }
+    .sidebar li { border-top:1px solid var(--line); }
+  }
+  @media (max-width:640px) {
+    .frame { width:calc(100% - 1.5rem); }
+    .hero-content { padding:1.55rem 0 1.25rem; }
+    .sidebar ol, .evidence { grid-template-columns:1fr; }
+    .issue { padding:.92rem; }
+    .issue-heading { flex-wrap:wrap; }
+    .group { display:none; }
+    .locations { gap:.18rem .5rem; }
+  }
+  @media print {
+    :root { --canvas:#fff; }
+    .frame { width:100%; }
+    .layout { display:block; padding:0; }
+    .sidebar, .copy, dialog { display:none !important; }
+    .hero-content { padding:1rem 0; }
+    .issue { border:0; border-top:1px solid #aaa; border-radius:0; padding:1rem 0; }
+    .issue-heading { break-after:avoid; }
+    .shot, .comment { break-inside:avoid; }
+    .shot-btn { cursor:default; }
+  }
+  .layout.no-issues { display:block; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="frame hero-content">
+    <span class="doc-no">$document</span>
+    <h1>$title</h1>
+    <p class="verdict">$summary</p>
+    <div class="source-links" aria-label="本機來源文件">$sources</div>
+  </div>
+</header>
+<div class="frame layout $layout">
+  <nav class="sidebar" aria-label="問題索引" $hide_sidebar>
+    <button class="copy copy-all" type="button" data-copy="all">複製全部英文 comments</button>
+    <p id="copy-status" role="status" aria-live="polite"></p>
+    <ol>$toc</ol>
+  </nav>
+  <main aria-label="審查問題與廠商回覆">$affected_index
+$issues</main>
+</div>
+<footer class="frame footer">PDF 頁碼以檔案頁序為準。點圖可放大，點頁碼可開啟本機原件。</footer>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <form class="dialog-head" method="dialog">
+    <strong id="viewer-title"></strong>
+    <button class="close">關閉</button>
+  </form>
+  <img class="dialog-img" alt="">
+</dialog>
+<script>
+  const viewer = document.querySelector('#viewer');
+  const viewerImage = viewer.querySelector('img');
+  const statusLabel = document.querySelector('#copy-status');
+  const commentTexts = [...document.querySelectorAll('.comment-text')];
+  const selectText = (node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const temporary = document.createElement('textarea');
+      temporary.value = text;
+      temporary.setAttribute('readonly', '');
+      temporary.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.append(temporary);
+      temporary.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); }
+      catch { copied = false; }
+      finally { temporary.remove(); }
+      return copied;
+    }
+  }
+  document.addEventListener('click', async (event) => {
+    const copyButton = event.target.closest('[data-copy]');
+    if (copyButton) {
+      const copyAll = copyButton.dataset.copy === 'all';
+      const selected = copyAll ? null : copyButton.closest('.comment').querySelector('.comment-text');
+      const text = copyAll
+        ? commentTexts.map((node, i) => `$${i + 1}. $${node.textContent.trim()}`).join('\n\n')
+        : selected.textContent.trim();
+      const copied = await copyText(text);
+      copyButton.focus({preventScroll: true});
+      if (copied) {
+        const original = copyButton.dataset.label || copyButton.textContent;
+        copyButton.dataset.label = original;
+        copyButton.textContent = '已複製';
+        clearTimeout(copyButton.resetTimer);
+        copyButton.resetTimer = setTimeout(() => { copyButton.textContent = original; }, 1500);
+        statusLabel.textContent = copyAll ? `已複製 $${commentTexts.length} 則 comments` : '已複製此則 comment';
+      } else if (selected) {
+        selectText(selected);
+        statusLabel.textContent = '已選取文字，請按 Ctrl+C。';
+        copyButton.textContent = '已選取';
+      } else {
+        const fallback = document.createElement('dialog');
+        fallback.innerHTML = '<form method="dialog" class="dialog-head"><strong>全部英文 comments</strong><button class="close">關閉</button></form><textarea readonly aria-label="全部英文 comments，按 Ctrl+C 複製" style="width:min(72vw,900px);height:60vh"></textarea>';
+        document.body.append(fallback);
+        fallback.querySelector('textarea').value = text;
+        fallback.showModal();
+        fallback.querySelector('textarea').select();
+        fallback.addEventListener('close', () => fallback.remove(), {once:true});
+      }
+      return;
+    }
+    const shotButton = event.target.closest('.shot-btn');
+    if (shotButton) {
+      const preview = shotButton.querySelector('img');
+      viewer.querySelector('strong').textContent = preview.alt;
+      viewerImage.src = preview.src;
+      viewerImage.alt = preview.alt;
+      viewer.showModal();
+    }
+    if (event.target === viewer && viewer.open) viewer.close();
+  });
+</script>
+</body>
+</html>
