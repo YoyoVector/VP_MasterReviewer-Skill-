@@ -1,6 +1,6 @@
 ---
 name: vp-master-reviewer
-description: Review local vendor prints (VPs), datasheets (DSs), calibration or test reports, and similar technical submittals against user-provided reference documents. Use when the user supplies a target document and reference files or asks for an offline HTML review with page-linked evidence, copyable English supplier comments, and short technical notes.
+description: Review local vendor prints (VPs), datasheets (DSs), calibration or test reports, and similar technical submittals against user-provided references. Use for offline HTML reviews with per-document tag coverage, page-linked evidence, bilingual supplier comments, and an interactive review checklist.
 ---
 
 # VP Master Reviewer
@@ -11,16 +11,50 @@ description: Review local vendor prints (VPs), datasheets (DSs), calibration or 
 - 有指定設備、章節或檢查條件時，按該範圍審查。只提供文件時，從章節、設備清單及參考文件建立核對範圍，以報告中實際比對的項目說明覆蓋程度。兼顧缺件、缺欄、數值差異與可追溯性。專案驗收條件以這次提供的依據為準。
 - 全程在本機處理。原件、全文匯出、中間檔、證據圖及產出 HTML 留在本機。使用已知可離線讀取、渲染、OCR 或轉檔的方法。工具輸出只取當前需要的欄位或小段文字。保留原件，避免透過附件、連接器、雲端服務、Git 或部署傳送受審資料。HTML 只嵌入支持結論所需的局部截圖。
 
+## 從 VS Code 啟動
+
+- 使用者呼叫 Skill 尚未提供受審文件，或明確要求選檔視窗時，在 Windows 本機執行 `powershell.exe -NoProfile -STA -File "<skill-path>\scripts\intake.ps1" -OutputPath "<local-temp>\vp-review-request-<unique-id>.json"`。等待視窗送出或關閉。收到 JSON 後依 `targets` 和 `references` 取得本機路徑，繼續同一個對話的審查。取消且沒有 JSON 時停止該次選檔。使用者已提供足夠的路徑時可直接審查。
+- `engine: "vscode"` 是預設模式。逐頁或逐區塊用本機工具檢查需要的內容，由目前的 Codex 或 Claude Code 對話完成分析。視窗產出只含選擇的檔案路徑與分析方式。
+- 只有使用者明確選擇 DeepSeek 時，先完成本機取證並準備可傳送的必要摘要或少量文字片段。以代號、頁碼、欄位和值提供審查所需資訊。遵守工作區的檔案規範，省略實際路徑、完整文件、圖像、全文匯出及可拼回全件的分批摘錄。若禁止任何外部傳送，沿用本機流程。
+- 將必要摘錄放入本機 UTF-8 `.txt`，執行 `powershell.exe -NoProfile -STA -File "<skill-path>\scripts\deepseek.ps1" -ExcerptPath "<local-excerpt.txt>" -OutputPath "<local-result.json>"`。使用者只在遮蔽欄位輸入金鑰，預覽並同意後自行送出。金鑰無須出現在對話、參數或環境變數。返回的 JSON 是供本機核對的分析稿，先檢核證據、分類、貼文頁與措辭，再產出 HTML。取消時回到目前對話。
+
+## Engineering Review Principles
+
+- 審查前辨識各文件的主要目的、應提供的資訊及適用的驗收要求。依文件用途核對，例如由 DS 確認設計規格、由 MTC 驗證材料與爐號或批號、由 Test Report 驗證適用的試驗。每份文件依自己的目的提供必要資訊。
+- 看到文字或數值差異時，先確認同一對象、欄位意義、條件與單位。用現有的 DS、GA、Part List、Sizing Calculation、Test Report 及 Material Certificate 交叉比對。優先查看承載該資訊的專屬文件，並記錄足以判定的來源位置。
+- 部件分類、描述詳略、單位換算或文件用途足以解釋差異，且合約符合性與驗收均不受影響時，記錄釐清依據。缺少專屬文件時，依適用的交付或驗收要求判斷影響；材料證明集中審查 MTC。
+- 按需要廠商交付的資料或採取的行動合併相同問題。列出全部受影響識別碼與關聯頁碼。已有 comment 涵蓋的事項直接沿用該則。
+
+## Finding Classification
+
+| 分類 | 判定依據 |
+| --- | --- |
+| Non-compliance | 有明確證據顯示違反合約或適用規範。引用具體條款或驗收準則與對應證據。 |
+| Clarification Required | 有實際影響驗收的疑慮，且交叉比對現有文件後仍無法釐清。寫明待確認內容與驗收關聯。 |
+| Internal Note | 值得留存供內部追蹤或下次審查。廠商無須採取行動。 |
+| No Issue | 差異已有合理解釋。記錄支持該結論的文件及位置。 |
+
+正式 Vendor Comment 僅適用於 Non-compliance 和 Clarification Required。每則列出完整識別碼、缺件或需修正的欄位，以及預期的交付或確認。撰寫可獨立貼出的英文和繁體中文版本，保留相同的數值、單位和對象。英文使用 Submit、Confirm、Correct 或適切動詞開頭。
+
+## 主線、支線與貼文位置
+
+- 主線核對要貼 comment 的受審文件與參考資料，並記錄衝突的兩邊。參考文件自身的差異或待追蹤項目列為支線。從相關主線連到支線，支線附回到主線的連結。主線已涵蓋同一處理動作時，支線保留依據供追蹤。
+- 每則正式 comment 提供一個建議貼文文件和具體頁碼。依文件用途選擇能回應該問題的文件。主線通常貼在受審文件。多個 Tag 涉及相同問題時，合併一則，使用 `[general comment for … tags]` 開頭，保留全部受影響 Tag，並選擇建議文件內最早出現相關 Tag 或相同問題的頁面，供使用者貼一次。
+- 用簡短代號定位文件。點擊代號或來源連結可開啟文件資訊視窗，查看完整檔名、可用的頁序與原件連結。總覽亦提供可展開的檔名明細。中英文切換放在各則 comment 的複製按鈕旁。批次複製依主線、支線和語言操作。
+
 ## 核對方式
 
 1. 選擇能在兩邊文件定位同一對象的識別欄位，例如設備 Tag、管線號、零件號、序號或文件編號。整理識別碼、型號、版次與要求的試驗或附件。依實際規格欄位決定適用條件。例如由 End Connections 確認法蘭或螺紋接續，再套用該專案的試驗要求。
 2. 按識別碼對齊文件。分開核對頁面標籤與證書本文。對照欄名、單位、實測值及允收範圍。遇到名目設定值、操作值與試驗值時，各自對應相同意義的欄位。共用證書須檢查每筆結果可否歸到特定 tag 和序號。
-3. 辨別證據的用途。材質牌號、可追溯材證、試驗合格聲明及帶實測數值的紀錄各自支持不同結論。報告有總結但缺實測條件時，指出已提供的證明及待補的欄位。表頭或 OCR 易誤讀、數值互相衝突、或判定有疑義時，回到局部頁面圖確認。找不到、看不清與已證實不符要用不同措辭。
-4. 每個問題須列出所有受影響對象的完整識別碼。數量或類型可補充範圍，逐項識別碼仍須寫明。問題涵蓋整份文件時可用文件編號。對象有疑義時，列出可查證的證書或文件識別與位置，並指明待確認的對應。撰寫一則可獨立貼出的英文廠商 comment，用 `Submit`、`Confirm`、`Correct` 或適切動詞開頭，列出受影響對象、缺件／欄位和預期修正。多個識別碼可加在 comment 的末行。中文問題說明點出兩份文件差異，技術筆記保留有助於下次核對的判斷技巧。
+3. 辨別證據的用途。材質牌號、可追溯材證、試驗合格聲明及帶實測數值的紀錄各自支持不同結論。報告有總結但缺實測條件時，依驗收要求判斷是否需補實測紀錄。表頭或 OCR 易誤讀、數值互相衝突、或判定有疑義時，回到局部頁面圖確認。找不到、看不清與已證實不符要用不同措辭。
+4. 逐份盤點文件內的全部識別碼，包含未受影響的項目。以可追溯的正式識別碼去重，確認異名或尾碼的對應。依文件內容記錄設備類型，例如 PCV、PSV。若只能確認部分清單，標明盤點範圍及限制。審查限於指定對象時，在摘要交代實際核對範圍。
+5. 為每個發現判定分類，列出涉及對象的完整識別碼與證據位置。發現涵蓋整份文件時可用文件編號。對象有疑義時，列出可查證的證書或文件位置，並指明待確認的對應。
 
 ## 本機取證與交付
 
+- 新報告先按 [輸入格式](references/report-input.md) 寫審查 JSON，再執行 `python scripts/review.py render --strict review.json review.html`。AI 負責取證、判定和填寫內容；沿用產生器的欄位、HTML 樣板和互動。若驗證失敗，核對證據後修正 JSON，重新執行產生器。
 - 讀 [references/report-input.md](references/report-input.md) 使用 [scripts/review.py](scripts/review.py) 盤點 PDF、找文字座標、裁圖及產生 HTML。PDF 文字層缺失時，先用本機 OCR 或目視局部頁面。其他格式可用已安裝的本機軟體渲染，以 `image` 證據模式放入必要片段，並保留原件的工作表、儲存格、章節或頁碼。若實際環境無法讀取，交代影響範圍。
 - 依問題列出受審文件和對照文件的名稱與位置。PDF 使用實際檔案頁序（從 1 起算），需要時再附印刷頁碼。對重複問題列出受影響的頁碼，代表截圖標為代表頁。證據圖應看得到欄名和數值；需強調欄位時用細框，避免遮字。對於「缺件」，只用現有目錄、表頭或報告內容說明檢查範圍，並在文字交代找不到的項目。
-- 一般交付一個可離線開啟的 HTML，預設繁體中文說明與英文 comments。每項附證據、雙方文件定位、單則複製和核對要點，並提供複製全部。沒有可支持的問題時，交代核對範圍與結果。依使用者指定位置輸出，否則放在目前可寫工作區。
-- 完成前確認每項受影響識別碼清單與原件、comment 及受影響項目總覽相符，並核對問題數、來源定位與截圖。重新開啟 HTML 檢查證據可見、複製與放大功能。無法使用本機瀏覽器時，至少驗證輸出檔、截圖、來源連結及互動邏輯，回報實測限制。
+- 發現說明分開寫。綠色「已核對」列已核實的相符資訊或文件確實記載的內容。若證據只支持廠商聲明，用「證書載明」等文字交代來源。正式發現的紅色「待處理」列缺件、差異與待確認事項。Internal Note 用中性樣式，No Issue 用綠色「已釐清」記錄依據。沒有適用的已核對資訊時，省略該列。
+- 一般交付單檔離線 HTML。總覽逐份列總數與需正式回覆的受影響數。左欄可依主線、支線或正式 Vendor Comment 篩選，並可從索引跳到 comment。No Issue 項目集中在預設收合的「AI 已檢查／無需處理」。各卡片明示路線與分類。文件位置和證據預設收合。正式廠商 comment 預設英文，可切換繁體中文、單則或全部複製。每項提供勾選和收合的「我的 comment」，紀錄儲存在開啟同一路徑的同一瀏覽器。依使用者指定位置輸出，否則放在目前可寫工作區。
+- 完成前核對分類、每份文件的盤點分母、受影響交集、雙語 comment、來源定位與證據。檢查正式 comments 各自對應具體驗收疑慮及處理動作，並合併重複項目。用本機瀏覽器驗證語言切換、複製、篩選、證據放大，以及重開後能還原勾選與個人 comment。無法實測時，回報具體限制。

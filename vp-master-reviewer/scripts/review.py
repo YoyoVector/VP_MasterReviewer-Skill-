@@ -17,6 +17,17 @@ from PIL import Image, ImageDraw
 
 
 ASSET = Path(__file__).resolve().parents[1] / 'assets' / 'report.html'
+CLASSIFICATIONS = {
+    'non-compliance': 'Non-compliance',
+    'clarification-required': 'Clarification Required',
+    'internal-note': 'Internal Note',
+    'no-issue': 'No Issue',
+    'unclassified': '待分類',
+}
+VENDOR_ACTION = {'non-compliance', 'clarification-required'}
+TRACKS = {'main': '主線 · 受審文件', 'reference': '支線 · 參考文件'}
+TRACK_LABELS = {'main': '主線', 'reference': '支線'}
+SOURCE_ROLES = {'target': '受審文件', 'reference': '參考文件'}
 
 
 def rectangle(values):
@@ -161,7 +172,42 @@ def local_path(root, value):
 
 def file_link(path, label, page=None):
     fragment = f'#page={page}' if page is not None else ''
-    return f'<a href="{escape(path.as_uri() + fragment)}" target="_blank" rel="noopener">{escape(label)}</a>'
+    name = escape(path.name)
+    return f'<a href="{escape(path.as_uri() + fragment)}" data-source-name="{name}" title="{name}" aria-haspopup="dialog" target="_blank" rel="noopener">{escape(label)}</a>'
+
+
+def source_text(text, aliases):
+    if not aliases:
+        return escape(text)
+    names = '|'.join(re.escape(name) for name in sorted(aliases, key=len, reverse=True))
+    tokens = re.split(r'(?<![A-Za-z0-9_-])(' + names + r')(?![A-Za-z0-9_-])', text)
+    pieces = []
+    for index, token in enumerate(tokens):
+        if index % 2:
+            path = aliases[token]
+            page_match = re.match(r'\s+pp?\.\s*(\d+)\b', tokens[index + 1], re.I)
+            page = int(page_match[1]) if page_match and path.suffix.lower() == '.pdf' else None
+            pieces.append(file_link(path, token, page))
+        else:
+            pieces.append(escape(token))
+    return ''.join(pieces)
+
+
+def source_catalog(sources, roles):
+    files = []
+    for key, (path, label) in sources.items():
+        heading = f'{label} · {roles[key]}' if key in roles else label
+        files.append(f'<li><strong>{escape(heading)}</strong>{file_link(path, path.name)}</li>')
+    return f'<details class="source-catalog"><summary>文件代號與完整檔名</summary><ul>{"".join(files)}</ul></details>'
+
+
+def validate_source_page(path, page, source, stack, pdfs):
+    if path.suffix.lower() != '.pdf':
+        raise ValueError('Use location for a non-PDF source.')
+    if path not in pdfs:
+        pdfs[path] = stack.enter_context(pdfium.PdfDocument(path))
+    if type(page) is not int or not 1 <= page <= len(pdfs[path]):
+        raise ValueError(f'Invalid page {page!r} for source {source}.')
 
 
 def evidence_card(evidence, sources, folder, stack, pdfs):
@@ -170,12 +216,7 @@ def evidence_card(evidence, sources, folder, stack, pdfs):
     caption = required(evidence, 'caption')
     page = evidence.get('page')
     if page is not None:
-        if path.suffix.lower() != '.pdf':
-            raise ValueError('Use location for a non-PDF source.')
-        if path not in pdfs:
-            pdfs[path] = stack.enter_context(pdfium.PdfDocument(path))
-        if type(page) is not int or not 1 <= page <= len(pdfs[path]):
-            raise ValueError(f'Invalid page {page!r} for evidence from {source}.')
+        validate_source_page(path, page, source, stack, pdfs)
     if 'image' in evidence:
         with Image.open(local_path(folder, required(evidence, 'image'))) as source_image:
             image = source_image.convert('RGB')
@@ -200,9 +241,10 @@ def evidence_card(evidence, sources, folder, stack, pdfs):
     </figure>'''
 
 
-def affected_list(label, items):
+def affected_list(label, items, actionable):
     values = ' '.join(f'<span class="reference-code">{escape(item)}</span>' for item in items)
-    return f'<div class="affected"><strong>受影響 {escape(label)}</strong>{values}</div>'
+    heading = '受影響' if actionable else '涉及'
+    return f'<div class="affected"><strong>{heading} {escape(label)}</strong>{values}</div>'
 
 
 def affected_index(identifiers):
@@ -212,7 +254,7 @@ def affected_index(identifiers):
     for (label, item), issues in identifiers.items():
         links = ' '.join(f'<a href="#{key}" aria-label="問題 {number:02d}">{number:02d}</a>' for number, key in issues)
         rows.append(f'<tr><td>{escape(label)}</td><td>{escape(item)}</td><td>{links}</td></tr>')
-    return f'''<details class="affected-index"><summary>受影響項目總覽（{len(identifiers)}）</summary>
+    return f'''<details class="affected-index"><summary>受影響清單（{len(identifiers)}）</summary>
       <div class="affected-scroll"><table>
         <thead><tr><th scope="col">識別欄位</th><th scope="col">識別碼</th><th scope="col">相關問題</th></tr></thead>
         <tbody>{''.join(rows)}</tbody>
@@ -220,35 +262,247 @@ def affected_index(identifiers):
     </details>'''
 
 
-def affected_items(issue):
-    values = issue.get('affected_items')
-    if not isinstance(values, list) or not values or any(not isinstance(item, str) or not item.strip() for item in values):
-        raise ValueError('Each issue needs a non-empty affected_items list of exact identifiers.')
+def report_overview(identifiers, inventories, label, catalog):
+    affected = {item for field, item in identifiers if field == label}
+    rows = []
+    for link, items, complete in inventories:
+        if items is None:
+            total = count = '待確認'
+        else:
+            prefix = '' if complete else '至少 '
+            total = f'{prefix}{len(items)}'
+            count = f'{prefix}{len(items & affected)}'
+        rows.append(f'<tr><th scope="row">{link}</th><td>{total}</td><td class="affected-count">{count}</td></tr>')
+    return f'''<section class="overview" aria-labelledby="overview-title">
+      <h2 id="overview-title">受影響項目總覽</h2>
+      <p class="overview-caption">各文件的{escape(label)}去重計算，受影響數依正式 Vendor Comment 統計。</p>
+      <div class="overview-table"><table>
+        <thead><tr><th scope="col">文件</th><th scope="col">總數</th><th scope="col">受影響</th></tr></thead>
+        <tbody>{''.join(rows)}</tbody>
+      </table></div>
+      {affected_index(identifiers)}
+      {catalog}
+    </section>'''
+
+
+def identifier_list(values, label):
+    if not isinstance(values, list) or any(not isinstance(item, str) or not item.strip() for item in values):
+        raise ValueError(f'{label} must be a list of exact identifiers.')
     return list(dict.fromkeys(item.strip() for item in values))
 
 
-def issue_card(index, issue, shots, label, items):
-    result = {key: escape(required(issue, key)) for key in ('id', 'title', 'target_location', 'reference_location', 'finding')}
-    comment = required(issue, 'comment')
-    if any(re.search(r'(?<![\w-])' + re.escape(item) + r'(?![\w-])', comment) is None for item in items):
-        comment += '\nAffected items: ' + ', '.join(items) + '.'
-    scope = escape(issue.get('scope', ''))
+def affected_items(issue):
+    values = identifier_list(issue.get('affected_items'), 'affected_items')
+    if not values:
+        raise ValueError('Each issue needs a non-empty affected_items list of exact identifiers.')
+    return values
+
+
+def supplier_comment(issue, field, items, prefix, punctuation, general_for):
+    comment = required(issue, field)
+    if any(re.search(r'(?<![\w-])' + re.escape(item) + r'(?![\w-])', comment, flags=re.ASCII) is None for item in items):
+        comment += '\n' + prefix + ', '.join(items) + punctuation
+    if general_for:
+        heading = f'[general comment for {general_for}]'
+        if not comment.startswith(heading + '\n'):
+            comment = heading + '\n' + comment
+    return escape(comment)
+
+
+def comment_destination(issue, sources, items, stack, pdfs):
+    placement = issue.get('comment_placement')
+    if not isinstance(placement, dict):
+        raise ValueError('A formal finding requires comment_placement.')
+    source = required(placement, 'source')
+    path, label = sources[source]
+    page = placement.get('page')
+    if path.suffix.lower() == '.pdf' or page is not None:
+        validate_source_page(path, page, source, stack, pdfs)
+        position = f'p. {page}'
+    else:
+        position = required(placement, 'location')
+    general_for = required(placement, 'general_for') if 'general_for' in placement else ''
+    if general_for and len(items) < 2:
+        raise ValueError('A general comment requires at least two affected identifiers.')
+    return file_link(path, f'{label} · {position}', page), general_for
+
+
+def issue_classification(issue):
+    if 'classification' not in issue:
+        return 'unclassified'
+    classification = required(issue, 'classification')
+    if classification not in CLASSIFICATIONS or classification == 'unclassified':
+        raise ValueError(f'Unknown finding classification: {classification!r}.')
+    return classification
+
+
+def classification_options(classifications):
+    return '\n'.join(
+        f'<option value="{key}">{label}</option>'
+        for key, label in CLASSIFICATIONS.items() if key in classifications
+    )
+
+
+def validate_delivery_issue(issue, classification):
+    key = issue['id']
+    if classification == 'unclassified':
+        raise ValueError(f'{key}: a delivery finding requires classification.')
+    if not isinstance(issue.get('finding'), dict):
+        raise ValueError(f'{key}: a delivery finding requires the structured finding object.')
+    required(issue['finding'], 'issue')
+    if classification in VENDOR_ACTION:
+        try:
+            required(issue, 'comment_zh')
+        except ValueError as error:
+            raise ValueError(f'{key}: {error}') from error
+
+
+def issue_track(issue):
+    track = required(issue, 'track') if 'track' in issue else 'main'
+    if track not in TRACKS:
+        raise ValueError(f'Unknown finding track: {track!r}.')
+    return track
+
+
+def finding_connections(issues, tracks):
+    connections = {key: [] for key in issues}
+    for key, issue in issues.items():
+        for related in identifier_list(issue.get('related_findings', []), 'related_findings'):
+            if tracks[key] != 'main' or tracks.get(related) != 'reference':
+                raise ValueError(f'{key}: related_findings must link a main finding to a reference finding.')
+            connections[key].append((related, required(issues[related], 'title')))
+            connections[related].append((key, required(issue, 'title')))
+    return connections
+
+
+def render_tracks(cards):
+    return '\n'.join(
+        f'<section class="issue-track" data-track="{track}" aria-labelledby="track-{track}">'
+        f'<h2 class="track-heading" id="track-{track}">{title}</h2>'
+        f'<div class="issues">{"".join(cards[track])}</div></section>'
+        for track, title in TRACKS.items() if cards[track]
+    )
+
+
+def render_cleared(cards):
+    if not cards:
+        return ''
+    return (
+        f'<details class="cleared-section" id="cleared-review"><summary>AI 已檢查／無需處理（{len(cards)}）</summary>'
+        f'<div class="issues">{"".join(cards)}</div></details>'
+    )
+
+
+def navigation_item(index, key, title, actionable):
+    comment_jump = f'<a class="comment-jump" href="#comment:{key}">廠商 comment</a>' if actionable else ''
+    return (
+        f'<li><a class="issue-link" href="#{key}"><span class="num">{index:02d}</span>{escape(title)}</a>'
+        f'{comment_jump}</li>'
+    )
+
+
+def render_navigation(groups):
+    return '\n'.join(
+        f'<div class="nav-track" data-track="{track}"><p class="nav-track-label">{TRACK_LABELS[track]}</p>'
+        f'<ol>{"".join(groups[track])}</ol></div>'
+        for track in TRACKS if groups[track]
+    )
+
+
+def render_finding(issue, classification, aliases):
+    finding = issue.get('finding')
+    if not isinstance(finding, dict):
+        return f'<p class="finding">{source_text(required(issue, "finding"), aliases)}</p>'
+
+    confirmed = ''
+    if 'confirmed' in finding:
+        text = source_text(required(finding, 'confirmed'), aliases)
+        confirmed = f'<p class="finding-line finding-confirmed"><strong>已核對</strong><span>{text}</span></p>'
+    if classification in VENDOR_ACTION:
+        kind, label = 'finding-issue', '待處理'
+    elif classification == 'no-issue':
+        kind, label = 'finding-confirmed', '已釐清'
+    else:
+        kind = 'finding-neutral'
+        label = '內部紀錄' if classification == 'internal-note' else '待分類'
+    conclusion = source_text(required(finding, 'issue'), aliases)
+    return f'''<div class="finding finding-lines">
+        {confirmed}
+        <p class="finding-line {kind}"><strong>{label}</strong><span>{conclusion}</span></p>
+      </div>'''
+
+
+def issue_card(index, issue, shots, label, items, issue_types, classification, *, track, related, aliases, destination=None):
+    result = {key: escape(required(issue, key)) for key in ('id', 'title')}
+    target = source_text(required(issue, 'target_location'), aliases)
+    reference = source_text(required(issue, 'reference_location'), aliases)
+    finding = render_finding(issue, classification, aliases)
+    related_block = ''
+    if related:
+        heading = '相關支線' if track == 'main' else '對應主線'
+        links = ''.join(f'<li><a href="#{key}">{escape(title)}</a></li>' for key, title in related)
+        related_block = f'<div class="related-findings"><strong>{heading}</strong><ul>{links}</ul></div>'
+    actionable = classification in VENDOR_ACTION
+    comment_block = ''
+    if actionable:
+        position, general_for = destination
+        comment = supplier_comment(issue, 'comment', items, 'Affected items: ', '.', general_for)
+        comment_zh = supplier_comment(issue, 'comment_zh', items, '受影響項目：', '。', general_for) if 'comment_zh' in issue else ''
+        general_note = '<span>共通 comment，貼一次</span>' if general_for else ''
+        comment_block = f'''<div class="comment" id="comment:{result['id']}">
+        <div class="comment-head">
+          <strong>廠商 comment</strong>
+          <div class="comment-actions">
+            <select class="comment-language" aria-label="廠商 comment 語言：{result['title']}">
+              <option value="en">English</option><option value="zh-Hant">繁體中文</option>
+            </select>
+            <button class="copy" type="button" data-copy="one">複製</button>
+          </div>
+        </div>
+        <p class="comment-placement"><strong>建議貼在</strong> {position} {general_note}</p>
+        <p class="comment-text" lang="en">{comment}</p>
+        <p class="comment-text" lang="zh-Hant" hidden>{comment_zh}</p>
+        <p class="missing-comment" hidden>尚未提供中文 comment。</p>
+      </div>'''
+    elif classification == 'unclassified' and issue.get('comment'):
+        draft = escape(required(issue, 'comment'))
+        chinese = f'''<p lang="zh-Hant">{escape(required(issue, 'comment_zh'))}</p>''' if issue.get('comment_zh') else ''
+        comment_block = f'<details class="draft-comment"><summary>待分類 comment 草稿</summary><p lang="en">{draft}</p>{chinese}</details>'
+    scope = escape(issue.get('scope') or ' / '.join(value for value in issue_types if value))
+    types = escape(json.dumps(issue_types, ensure_ascii=False))
     lesson = escape(issue.get('lesson', ''))
-    notes = f'<details><summary>核對要點</summary><p>{lesson}</p></details>' if lesson else ''
+    notes = f'<details class="lesson"><summary>核對要點</summary><p>{lesson}</p></details>' if lesson else ''
     evidence = f'<div class="evidence" aria-label="文件證據截圖">{shots}</div>' if shots else ''
-    return f'''<article class="issue" id="{result['id']}">
-      <header class="issue-heading"><span class="num">{index:02d}</span><h2>{result['title']}</h2><span class="group">{scope}</span></header>
-      {affected_list(label, items)}
-      <dl class="locations">
-        <dt>受審文件</dt><dd>{result['target_location']}</dd>
-        <dt>對照文件</dt><dd>{result['reference_location']}</dd>
-      </dl>
-      <p class="finding">{result['finding']}</p>
-      <div class="comment">
-        <div class="comment-head"><strong>廠商 comment</strong><button class="copy" type="button" data-copy="one">複製 comment</button></div>
-        <p class="comment-text" lang="en">{escape(comment)}</p>
-      </div>
-      {evidence}
+    reviewed_label = '受審文件' if track == 'main' else '參考文件'
+    return f'''<article class="issue" id="{result['id']}" data-number="{index:02d}" data-types="{types}" data-classification="{classification}" data-track="{track}">
+      <header class="issue-heading">
+        <span class="num">{index:02d}</span>
+        <span class="route-pill">{TRACK_LABELS[track]}</span>
+        <h2>{result['title']}</h2>
+        <label class="check"><input type="checkbox" class="review-check" aria-label="已確認：{result['title']}">已確認</label>
+      </header>
+      <p class="check-status" role="status"></p>
+      <p class="group"><span class="classification">{CLASSIFICATIONS[classification]}</span>{scope}</p>
+      {affected_list(label, items, actionable)}
+      {finding}
+      {comment_block}
+      {related_block}
+      <details class="review-note">
+        <summary>我的 comment <span class="note-mark" hidden>已儲存</span></summary>
+        <textarea rows="3" aria-label="我的 comment：{result['title']}"></textarea>
+        <div class="note-actions">
+          <button class="close save-note" type="button">儲存</button>
+          <span class="note-status" role="status"></span>
+        </div>
+      </details>
+      <details class="sources">
+        <summary>文件位置與證據</summary>
+        <dl class="locations">
+          <dt>{reviewed_label}</dt><dd>{target}</dd>
+          <dt>比對依據</dt><dd>{reference}</dd>
+        </dl>
+        {evidence}
+      </details>
       {notes}
     </article>'''
 
@@ -258,7 +512,7 @@ def render(args):
         raise ValueError('Report output must use the .html extension.')
     payload = json.loads(args.input.read_text(encoding='utf-8-sig'))
     folder = args.input.resolve().parent
-    sources = {}
+    sources, inventories, aliases, roles = {}, [], {}, {}
     for source in payload['sources']:
         key = required(source, 'id')
         if key in sources or not re.fullmatch(r'[\w-]+', key, flags=re.ASCII):
@@ -266,38 +520,81 @@ def render(args):
         path = local_path(folder, required(source, 'path'))
         if path == args.output.resolve():
             raise ValueError('Report output must differ from source documents.')
-        sources[key] = path, required(source, 'label')
+        label = required(source, 'label')
+        sources[key] = path, label
+        if 'role' in source:
+            role = required(source, 'role')
+            if role not in SOURCE_ROLES:
+                raise ValueError(f'Unknown source role: {role!r}.')
+            roles[key] = SOURCE_ROLES[role]
+        for alias in [key, *identifier_list(source.get('aliases', []), 'sources[].aliases')]:
+            if alias in aliases and aliases[alias] != path:
+                raise ValueError(f'Duplicate source alias: {alias!r}.')
+            aliases[alias] = path
+        items = set(identifier_list(source['items'], 'sources[].items')) if 'items' in source else None
+        complete = source.get('inventory_complete', True)
+        if type(complete) is not bool:
+            raise ValueError('inventory_complete must be true or false.')
+        inventories.append((file_link(path, label), items, complete))
     if not sources:
         raise ValueError('At least one source document is required.')
 
-    cards, nav, issue_ids, identifiers = [], [], set(), {}
+    issue_records, tracks = {}, {}
+    for issue in payload['issues']:
+        key = required(issue, 'id')
+        if key in issue_records or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', key):
+            raise ValueError(f'Duplicate or invalid issue ID: {key}')
+        issue_records[key] = issue
+        tracks[key] = issue_track(issue)
+    connections = finding_connections(issue_records, tracks)
+    cards = {track: [] for track in TRACKS}
+    nav = {track: [] for track in TRACKS}
+    cleared = []
+    identifiers = {}
+    classifications = set()
     default_label = required(payload, 'identifier_label') if 'identifier_label' in payload else '識別碼'
+    item_types = payload.get('item_types', {})
+    if not isinstance(item_types, dict):
+        raise ValueError('item_types must map exact identifiers to type names.')
+    item_types = {item: required(item_types, item) for item in item_types}
     with ExitStack() as stack:
         pdfs = {}
-        for index, issue in enumerate(payload['issues'], 1):
-            key = required(issue, 'id')
-            if key in issue_ids or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', key):
-                raise ValueError(f'Duplicate or invalid issue ID: {key}')
-            issue_ids.add(key)
+        for index, (key, issue) in enumerate(issue_records.items(), 1):
+            track = tracks[key]
             label = required(issue, 'identifier_label') if 'identifier_label' in issue else default_label
             items = affected_items(issue)
-            for item in items:
-                identifiers.setdefault((label, item), []).append((index, key))
+            issue_types = sorted({item_types.get(item, '') for item in items}) if label == default_label else ['']
+            classification = issue_classification(issue)
+            if args.strict:
+                validate_delivery_issue(issue, classification)
+            destination = None
+            if classification in VENDOR_ACTION:
+                destination = comment_destination(issue, sources, items, stack, pdfs)
+                for item in items:
+                    identifiers.setdefault((label, item), []).append((index, key))
             shots = '\n'.join(evidence_card(item, sources, folder, stack, pdfs) for item in issue.get('evidence', []))
-            cards.append(issue_card(index, issue, shots, label, items))
-            nav.append(f'<li><a href="#{key}"><span class="num">{index:02d}</span>{escape(required(issue, "title"))}</a></li>')
+            card = issue_card(index, issue, shots, label, items, issue_types, classification,
+                              track=track, related=connections[key], aliases=aliases, destination=destination)
+            if classification == 'no-issue':
+                cleared.append(card)
+            else:
+                cards[track].append(card)
+                classifications.add(classification)
+                nav[track].append(navigation_item(index, key, required(issue, 'title'), destination is not None))
 
     template = Template(ASSET.read_text(encoding='utf-8'))
     report = template.substitute(
         title=escape(required(payload, 'title')),
         document=escape(required(payload, 'document')),
         summary=escape(required(payload, 'summary')),
-        sources='\n'.join(file_link(path, label) for path, label in sources.values()),
-        toc='\n'.join(nav),
-        affected_index=affected_index(identifiers),
-        issues='\n'.join(cards),
-        hide_sidebar='' if cards else 'hidden',
-        layout='' if cards else 'no-issues',
+        toc=render_navigation(nav),
+        overview=report_overview(identifiers, inventories, default_label, source_catalog(sources, roles)),
+        issues=render_tracks(cards),
+        cleared=render_cleared(cleared),
+        types=escape(json.dumps(sorted(set(item_types.values())), ensure_ascii=False)),
+        classifications=classification_options(classifications),
+        hide_sidebar='' if any(cards.values()) else 'hidden',
+        layout='' if any(cards.values()) else 'no-issues',
     )
     temporary = None
     try:
@@ -308,7 +605,7 @@ def render(args):
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-    print(f'{args.output.name}: {len(cards)} issue(s), {len(sources)} local source(s).')
+    print(f'{args.output.name}: {len(issue_records)} finding(s), {len(sources)} local source(s).')
 
 
 def parser():
@@ -339,6 +636,7 @@ def parser():
     html = commands.add_parser('render', help='Generate the offline HTML report from a JSON specification.')
     html.add_argument('input', type=Path)
     html.add_argument('output', type=Path)
+    html.add_argument('--strict', action='store_true', help='Require a classification, structured findings, and bilingual formal comments for new deliveries.')
     html.set_defaults(run=render)
     return app
 

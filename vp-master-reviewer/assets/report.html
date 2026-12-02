@@ -16,13 +16,16 @@
     --accent:#a34019;
     --accent-dark:#803012;
     --tint:#fff3e9;
+    --reference:#245e65;
+    --reference-tint:#eaf5f5;
   }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   html { scroll-padding-top:1.25rem; }
   body { margin:0; background:var(--canvas); color:var(--ink); font:16px/1.65 "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif; }
   a { color:var(--accent-dark); text-underline-offset:.2em; }
   button, a { -webkit-tap-highlight-color:transparent; }
-  a:focus-visible, button:focus-visible, summary:focus-visible { outline:3px solid #aa461d; outline-offset:4px; }
+  :is(a, button, summary, select, input, textarea):focus-visible { outline:3px solid #aa461d; outline-offset:3px; }
   h1, h2, p, figure { margin:0; }
   .frame { width:min(1380px, calc(100% - 3rem)); margin:auto; }
   .hero { border-top:5px solid var(--accent); border-bottom:1px solid var(--line); background:var(--paper); }
@@ -31,39 +34,98 @@
   h1 { font-size:clamp(1.85rem,4vw,3.1rem); letter-spacing:-.035em; line-height:1.15; }
   .verdict { margin-top:1rem; max-width:54rem; color:var(--muted); }
   .verdict strong { color:var(--ink); }
-  .source-links { display:flex; flex-wrap:wrap; gap:.4rem 1.3rem; margin-top:1rem; font-size:.89rem; }
   .layout { display:grid; grid-template-columns:245px minmax(0,1fr); gap:2rem; padding:1.7rem 0 3rem; }
-  .sidebar { align-self:start; position:sticky; top:1.2rem; }
-  .sidebar ol { list-style:none; margin:.65rem 0 0; padding:0; }
+  .sidebar { align-self:start; position:sticky; top:1.2rem; max-height:calc(100dvh - 2.4rem); overflow:auto; padding:.2rem .3rem .5rem; scrollbar-width:thin; }
+  .route-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; }
+  .view-button { display:flex; align-items:center; justify-content:space-between; gap:.2rem; border:1px solid var(--line); border-radius:.42rem; padding:.45rem .5rem; min-height:2.35rem; color:var(--ink); background:var(--paper); cursor:pointer; font:inherit; font-size:.86rem; white-space:nowrap; }
+  .view-button .view-count { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .view-button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent-dark); background:var(--tint); font-weight:650; }
+  .view-button[data-review-view="reference"][aria-pressed="true"] { border-color:var(--reference); color:var(--reference); background:var(--reference-tint); }
+  .view-button:disabled { opacity:.55; cursor:default; }
+  .comment-filter { width:100%; margin:.45rem 0 .2rem; font-weight:650; }
+  .issue-index { margin-top:.65rem; }
+  .issue-index summary { color:var(--muted); }
+  .nav-track { margin-top:.7rem; }
+  .nav-track-label { padding:.18rem .42rem; border-radius:.3rem; color:var(--accent-dark); background:var(--tint); font-weight:650; }
+  .nav-track[data-track="reference"] .nav-track-label { color:var(--reference); background:var(--reference-tint); }
+  .sidebar ol { list-style:none; margin:.1rem 0 0; padding:0; }
   .sidebar li + li { border-top:1px solid var(--line); }
   .sidebar a { display:flex; gap:.62rem; align-items:baseline; text-decoration:none; padding:.54rem .25rem; font-size:.92rem; line-height:1.45; color:var(--ink); }
   .sidebar a:hover { color:var(--accent-dark); text-decoration:underline; }
+  .sidebar a.comment-jump { display:inline-block; margin:0 0 .35rem 1.65rem; padding:.08rem .4rem; border-radius:.25rem; background:var(--tint); color:var(--accent-dark); font-size:.76rem; }
+  .sidebar a.coverage-jump { justify-content:space-between; padding:.38rem .3rem; color:#1d644a; font-size:.86rem; }
+  .sidebar .is-complete .num { color:#27664d; }
+  .sidebar .is-complete .issue-link::after { content:"✓"; color:#27664d; font-weight:700; margin-left:auto; }
+  .progress { font-size:.9rem; color:var(--muted); margin:0 0 .6rem; }
   .num { color:var(--accent-dark); font:600 .82rem/1.4 Consolas, monospace; flex:none; }
   .copy { background:var(--accent-dark); border:1px solid transparent; border-radius:.42rem; color:#fff; cursor:pointer; font-family:inherit; font-size:.87rem; line-height:1.3; font-weight:600; min-height:40px; padding:.48rem .88rem; white-space:nowrap; }
   .copy:hover { background:#64250d; }
   .copy-all { width:100%; }
-  #copy-status { font-size:.85rem; margin:.43rem 0; color:var(--accent-dark); min-height:1.35rem; }
-  .issue { background:var(--paper); border:1px solid var(--line); border-radius:.7rem; padding:1.45rem; }
-  .issue + .issue { margin-top:1.15rem; }
-  .issue:target { border-color:#bd6037; box-shadow:0 0 0 2px #f5e0d4; }
+  .bulk-copy .copy-all-actions { margin-top:.45rem; }
+  #copy-status { font-size:.85rem; margin:.43rem 0; color:var(--accent-dark); }
+  .issue { background:var(--paper); border:1px solid var(--line); border-inline-start:3px solid var(--accent); border-radius:.7rem; padding:1.45rem; }
+  .issue[data-track="reference"] { border-inline-start-color:var(--reference); }
+  .issues { display:grid; gap:1.15rem; }
+  .issue-track + .issue-track { margin-top:1.5rem; }
+  .track-heading { margin:0 0 .65rem; color:var(--muted); font-size:1rem; }
+  .issue-track[data-track="reference"] { padding-top:1rem; border-top:1px solid var(--line); }
+  .cleared-section { margin-top:1.5rem; padding:.85rem 1rem; border:1px solid var(--line); border-radius:.55rem; background:var(--paper); }
+  .cleared-section summary { color:#1d644a; }
+  .cleared-section .issues { margin-top:.8rem; }
+  .issue:target, .comment:target { box-shadow:0 0 0 2px #bd6037; }
   .issue-heading { display:flex; gap:.65rem; align-items:baseline; }
+  .route-pill { flex:none; padding:.1rem .42rem; border-radius:.27rem; background:var(--tint); color:var(--accent-dark); font-size:.8rem; font-weight:650; }
+  .issue[data-track="reference"] .route-pill { background:var(--reference-tint); color:var(--reference); }
   .affected { display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .55rem; margin:.72rem 0 0; font-size:.87rem; }
   .affected strong { color:var(--muted); margin-right:.2rem; }
   .reference-code { color:var(--accent-dark); background:var(--tint); border:1px solid #efd1bc; padding:.12rem .45rem; border-radius:.3rem; overflow-wrap:anywhere; }
-  .affected-index { padding:.72rem 1rem; margin:0 0 1rem; background:var(--paper); border:1px solid var(--line); border-radius:.55rem; }
+  .overview { padding:1rem 1.2rem; margin:0 0 1rem; background:var(--paper); border:1px solid var(--line); border-radius:.55rem; }
+  .overview-caption { color:var(--muted); font-size:.84rem; margin:.25rem 0 .6rem; }
+  .overview-table table, .affected-index table { border-collapse:collapse; width:100%; text-align:left; }
+  .overview-table th, .overview-table td, .affected-index th, .affected-index td { padding:.3rem .5rem; overflow-wrap:anywhere; border-bottom:1px solid var(--line); }
+  .overview-table th a { color:var(--muted); font-weight:500; }
+  .overview-table thead { color:var(--muted); font-size:.82rem; }
+  .overview-table td { width:5rem; font-variant-numeric:tabular-nums; font-size:.92rem; }
+  .source-catalog ul, .related-findings ul { margin:.35rem 0 0; padding-left:1.2rem; }
+  .source-catalog li { margin-top:.35rem; overflow-wrap:anywhere; }
+  .source-catalog li a { display:block; font-size:.84rem; }
+  .finding a[data-source-name], .locations a[data-source-name] { color:inherit; text-decoration-style:dotted; }
+  .affected-count { color:var(--accent-dark); font-weight:650; }
   .affected-scroll { max-height:23rem; overflow:auto; margin-top:.45rem; }
-  .affected-index table { border-collapse:collapse; width:100%; text-align:left; }
-  .affected-index th, .affected-index td { padding:.3rem .5rem; overflow-wrap:anywhere; border-bottom:1px solid var(--line); }
   .affected-index td a { margin-right:.45rem; }
   h2 { font-size:clamp(1.14rem,2.3vw,1.55rem); line-height:1.35; letter-spacing:-.018em; }
-  .group { color:var(--muted); font-size:.74rem; margin-left:auto; white-space:nowrap; }
-  .locations { display:grid; grid-template-columns:max-content 1fr; gap:.16rem .75rem; margin:.83rem 0; font-size:.88rem; }
-  .locations dt { font-weight:650; color:var(--muted); }
+  .group { display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .65rem; margin:.4rem 0 0; color:var(--muted); font-size:.83rem; overflow-wrap:anywhere; }
+  .classification { border-radius:.28rem; padding:.1rem .4rem; background:#eeeff1; color:#414751; font-weight:650; }
+  [data-classification="non-compliance"] .classification { color:#a02630; background:#fff1f1; }
+  [data-classification="clarification-required"] .classification { color:#774318; background:#fff2e2; }
+  [data-classification="no-issue"] .classification { color:#1d644a; background:#eff8f3; }
+  .toolbar, .type-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
+  .toolbar { margin:0 0 .9rem; }
+  .toolbar label { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; font-size:.88rem; }
+  .toolbar select, .comment-language { min-height:2.2rem; max-width:100%; padding:.2rem .4rem; border:1px solid #c8c6c0; border-radius:.35rem; background:var(--paper); color:var(--ink); font:inherit; }
+  .check { display:inline-flex; gap:.35rem; align-items:center; align-self:start; margin-left:auto; font-size:.85rem; white-space:nowrap; cursor:pointer; }
+  .check input { margin:0; width:1rem; height:1rem; accent-color:#27664d; cursor:pointer; }
+  .check-status:empty { display:none; }
+  .check-status, .note-status { color:var(--muted); font-size:.82rem; }
+  .locations { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.16rem .65rem; margin:.35rem 0 .65rem; font-size:.84rem; color:var(--muted); }
+  .locations dt { font-weight:600; }
   .locations dd { margin:0; overflow-wrap:anywhere; }
-  .finding { line-height:1.65; }
+  .finding { margin-top:.75rem; line-height:1.65; }
+  .finding-lines { display:grid; gap:.35rem; }
+  .finding-line { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.65rem; padding:.4rem .65rem; border-inline-start:3px solid currentColor; border-radius:.25rem; overflow-wrap:anywhere; }
+  .finding-confirmed { color:#1d644a; background:#eff8f3; }
+  .finding-issue { color:#a02630; background:#fff1f1; }
+  .finding-neutral { color:#414751; background:#f3f4f5; }
+  .related-findings { margin:.75rem 0 0; font-size:.88rem; color:var(--muted); }
+  .related-findings ul { margin-top:.15rem; }
   .comment { margin:1.02rem 0; padding:.75rem .9rem .85rem; border:1px solid #efd1bc; border-radius:.5rem; background:var(--tint); }
-  .comment-head { display:flex; justify-content:space-between; gap:.6rem; align-items:center; margin-bottom:.4rem; color:var(--accent-dark); }
+  .comment-head, .comment-actions, .copy-all-actions { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; }
+  .comment-head { justify-content:space-between; margin-bottom:.4rem; color:var(--accent-dark); }
+  .comment-language { font-size:.86rem; }
+  .comment-placement { display:flex; flex-wrap:wrap; gap:.15rem .55rem; align-items:baseline; margin:.3rem 0 .6rem; color:var(--muted); font-size:.85rem; }
   .comment-text { font-size:1rem; line-height:1.55; overflow-wrap:anywhere; white-space:pre-line; }
+  .missing-comment { color:var(--muted); font-size:.9rem; }
+  .copy:disabled { cursor:default; opacity:.55; }
   .evidence { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; }
   .shot { border:1px solid var(--line); border-radius:.42rem; overflow:hidden; margin:0; min-width:0; }
   .shot.large { grid-column:1 / -1; }
@@ -76,15 +138,24 @@
   details { margin-top:.9rem; font-size:.9rem; }
   summary { cursor:pointer; color:var(--accent-dark); width:fit-content; font-weight:600; }
   details p { margin-top:.35rem; color:var(--muted); }
+  .sources { border-top:1px solid var(--line); padding-top:.65rem; }
+  .sources summary, .lesson summary { color:var(--muted); }
+  .review-note textarea { display:block; width:100%; margin:.5rem 0; resize:vertical; border:1px solid #c8c6c0; border-radius:.35rem; padding:.45rem .6rem; color:var(--ink); font:inherit; }
+  .note-mark { color:#27664d; margin-left:.35rem; font-size:.8rem; font-weight:500; }
+  .note-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
   .footer { border-top:1px solid var(--line); color:var(--muted); font-size:.85rem; padding:1rem 0 2.2rem; }
   dialog { max-width:min(92vw,1350px); max-height:92vh; padding:.8rem; border:1px solid var(--line); border-radius:.65rem; background:#fff; }
   dialog::backdrop { background:#161a20b8; }
   .dialog-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding-bottom:.4rem; }
   .dialog-img { max-width:100%; width:auto; min-width:min(45vw,560px); max-height:77vh; object-fit:contain; display:block; margin:auto; }
+  #source-dialog { width:min(35rem,92vw); padding:1.1rem; }
+  .file-details { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.45rem .75rem; margin:.65rem 0 1rem; }
+  .file-details dt { color:var(--muted); }
+  .file-details dd { margin:0; overflow-wrap:anywhere; }
   .close { border:1px solid var(--line); border-radius:.4rem; background:#fff; color:var(--ink); font:inherit; cursor:pointer; padding:.15rem .65rem; white-space:nowrap; }
   @media (max-width:920px) {
     .layout { grid-template-columns:1fr; gap:1rem; }
-    .sidebar { position:static; }
+    .sidebar { position:static; max-height:none; padding:0; }
     .copy-all { width:auto; }
     .sidebar ol { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1rem; }
     .sidebar li { border-top:1px solid var(--line); }
@@ -95,14 +166,15 @@
     .sidebar ol, .evidence { grid-template-columns:1fr; }
     .issue { padding:.92rem; }
     .issue-heading { flex-wrap:wrap; }
-    .group { display:none; }
+    .overview { padding:.85rem .75rem; }
+    .overview-table td { width:4.2rem; }
     .locations { gap:.18rem .5rem; }
   }
   @media print {
     :root { --canvas:#fff; }
     .frame { width:100%; }
     .layout { display:block; padding:0; }
-    .sidebar, .copy, dialog { display:none !important; }
+    .sidebar, .copy, .comment-language, .toolbar, .save-note, dialog { display:none !important; }
     .hero-content { padding:1rem 0; }
     .issue { border:0; border-top:1px solid #aaa; border-radius:0; padding:1rem 0; }
     .issue-heading { break-after:avoid; }
@@ -118,19 +190,49 @@
     <span class="doc-no">$document</span>
     <h1>$title</h1>
     <p class="verdict">$summary</p>
-    <div class="source-links" aria-label="本機來源文件">$sources</div>
   </div>
 </header>
 <div class="frame layout $layout">
-  <nav class="sidebar" aria-label="問題索引" $hide_sidebar>
-    <button class="copy copy-all" type="button" data-copy="all">複製全部英文 comments</button>
+  <nav class="sidebar" aria-label="發現索引" $hide_sidebar>
+    <p class="progress" id="review-progress" role="status"></p>
+    <div class="route-controls" role="group" aria-label="審查路線">
+      <button class="view-button" type="button" data-review-view="all" aria-pressed="true">全部 <span class="view-count"></span></button>
+      <button class="view-button" type="button" data-review-view="main" aria-pressed="false">主線 <span class="view-count"></span></button>
+      <button class="view-button" type="button" data-review-view="reference" aria-pressed="false">支線 <span class="view-count"></span></button>
+    </div>
+    <button class="view-button comment-filter" type="button" data-review-view="comments" aria-pressed="false">正式 Vendor Comment <span class="view-count"></span></button>
+    <a class="coverage-jump" href="#cleared-review" hidden>AI 已檢查／無需處理 <span class="view-count"></span></a>
+    <details class="issue-index" open>
+      <summary>發現索引</summary>
+      $toc
+    </details>
+    <details class="bulk-copy">
+      <summary>批次複製</summary>
+      <div class="copy-all-actions" data-track="main">
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="en">複製主線全部英文</button>
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="zh-Hant">複製主線全部中文</button>
+      </div>
+      <div class="copy-all-actions" data-track="reference">
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="en">複製支線全部英文</button>
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="zh-Hant">複製支線全部中文</button>
+      </div>
+    </details>
     <p id="copy-status" role="status" aria-live="polite"></p>
-    <ol>$toc</ol>
   </nav>
-  <main aria-label="審查問題與廠商回覆">$affected_index
-$issues</main>
+  <main aria-label="審查問題與廠商回覆">$overview
+    <div class="toolbar" $hide_sidebar>
+      <div class="type-controls" hidden>
+        <label>設備／項目類型 <select id="type-filter"><option value="">全部類型</option></select></label>
+        <label>排序 <select id="issue-sort"><option value="original">發現順序</option><option value="type">依類型</option></select></label>
+      </div>
+      <label>發現分類 <select id="finding-filter"><option value="">全部分類</option>$classifications</select></label>
+    </div>
+    <p id="empty-filter" hidden>沒有符合篩選條件的發現。</p>
+    <div class="tracks" data-types="$types">$issues</div>
+    $cleared
+  </main>
 </div>
-<footer class="frame footer">PDF 頁碼以檔案頁序為準。點圖可放大，點頁碼可開啟本機原件。</footer>
+<footer class="frame footer">PDF 頁碼以檔案頁序為準。點圖可放大，點文件代號可查看檔名與開啟原件。</footer>
 <dialog id="viewer" aria-labelledby="viewer-title">
   <form class="dialog-head" method="dialog">
     <strong id="viewer-title"></strong>
@@ -138,11 +240,230 @@ $issues</main>
   </form>
   <img class="dialog-img" alt="">
 </dialog>
+<dialog id="source-dialog" aria-labelledby="source-title">
+  <form class="dialog-head" method="dialog">
+    <strong id="source-title">文件資訊</strong>
+    <button class="close" autofocus>關閉</button>
+  </form>
+  <dl class="file-details">
+    <dt>檔名</dt><dd id="source-name"></dd>
+    <dt data-source-detail="page" hidden>PDF 頁序</dt><dd id="source-page" data-source-detail="page" hidden></dd>
+    <dt data-source-detail="path" hidden>本機位置</dt><dd id="source-path" data-source-detail="path" hidden></dd>
+  </dl>
+  <a id="source-open" target="_blank" rel="noopener">開啟本機檔案</a>
+</dialog>
 <script>
   const viewer = document.querySelector('#viewer');
   const viewerImage = viewer.querySelector('img');
+  const sourceDialog = document.querySelector('#source-dialog');
+  const sourceOpen = document.querySelector('#source-open');
   const statusLabel = document.querySelector('#copy-status');
-  const commentTexts = [...document.querySelectorAll('.comment-text')];
+  const tracks = document.querySelector('.tracks');
+  const cleared = document.querySelector('.cleared-section');
+  const clearedCards = cleared ? [...cleared.querySelectorAll('.issue')] : [];
+  const issueIndex = document.querySelector('.issue-index');
+  const navTracks = [...issueIndex.querySelectorAll('.nav-track')];
+  const compactLayout = window.matchMedia('(max-width:920px)');
+  issueIndex.open = !compactLayout.matches;
+  compactLayout.addEventListener('change', event => { issueIndex.open = !event.matches; });
+  const entries = new Map([...issueIndex.querySelectorAll('.issue-link')].map(link => [link.hash.slice(1), link.closest('li')]));
+  const issues = [...tracks.querySelectorAll('.issue')].map(card => ({
+    card,
+    index: Number(card.dataset.number),
+    entry: entries.get(card.id),
+    container: card.parentElement,
+    types: JSON.parse(card.dataset.types),
+    check: card.querySelector('.review-check'),
+    comment: card.querySelector('.comment'),
+  })).sort((a, b) => a.index - b.index);
+  const progress = document.querySelector('#review-progress');
+  const storagePrefix = 'vp-review:' + JSON.stringify([location.pathname, document.querySelector('.doc-no').textContent]) + ':';
+  const typeFilter = document.querySelector('#type-filter');
+  const findingFilter = document.querySelector('#finding-filter');
+  const issueSort = document.querySelector('#issue-sort');
+  const copyAllButtons = [...document.querySelectorAll('[data-copy="all"]')];
+  const vendorIssues = issues.filter(issue => issue.comment);
+  const vendorTrack = track => vendorIssues.filter(({card}) => card.dataset.track === track);
+  const coverageJump = document.querySelector('.coverage-jump');
+  coverageJump.hidden = !cleared;
+  coverageJump.querySelector('.view-count').textContent = clearedCards.length;
+  if (cleared) {
+    coverageJump.addEventListener('click', () => { cleared.open = true; });
+    if (cleared.contains(document.getElementById(location.hash.slice(1)))) cleared.open = true;
+  }
+  for (const group of document.querySelectorAll('.copy-all-actions')) {
+    group.hidden = vendorTrack(group.dataset.track).length === 0;
+  }
+  document.querySelector('.bulk-copy').hidden = vendorIssues.length === 0;
+  const viewButtons = [...document.querySelectorAll('[data-review-view]')];
+  let selectedView = 'all';
+  function matchesView(issue, view) {
+    if (view === 'all') return true;
+    if (view === 'comments') return Boolean(issue.comment);
+    return issue.card.dataset.track === view;
+  }
+  for (const button of viewButtons) {
+    const view = button.dataset.reviewView;
+    const count = issues.filter(issue => matchesView(issue, view)).length;
+    button.querySelector('.view-count').textContent = count;
+    button.disabled = count === 0;
+    button.addEventListener('click', () => {
+      if (view === 'comments') {
+        typeFilter.value = '';
+        findingFilter.value = '';
+        issueIndex.open = true;
+      }
+      selectView(view);
+    });
+  }
+  const typeNames = [...new Set([...JSON.parse(tracks.dataset.types), ...issues.flatMap(issue => issue.types)])]
+    .sort((a, b) => (a || '未分類').localeCompare(b || '未分類', 'zh-Hant'));
+
+  if (typeNames.some(Boolean)) {
+    document.querySelector('.type-controls').hidden = false;
+    typeNames.forEach((type, index) => typeFilter.add(new Option(type || '未分類', String(index))));
+  }
+
+  const typeKey = issue => issue.types.map(type => type || '未分類').join(' / ');
+  function arrangeIssues() {
+    const selected = typeNames[typeFilter.value];
+    const ordered = issueSort.value === 'type'
+      ? [...issues].sort((a, b) => typeKey(a).localeCompare(typeKey(b), 'zh-Hant') || a.index - b.index)
+      : issues;
+    let visible = 0;
+    for (const issue of ordered) {
+      const typeMatches = selected === undefined || issue.types.includes(selected);
+      const findingMatches = !findingFilter.value || issue.card.dataset.classification === findingFilter.value;
+      const hidden = !typeMatches || !findingMatches || !matchesView(issue, selectedView);
+      issue.card.hidden = issue.entry.hidden = hidden;
+      issue.container.append(issue.card);
+      issue.entry.parentElement.append(issue.entry);
+      visible += Number(!hidden);
+    }
+    for (const track of tracks.children) track.hidden = !track.querySelector('.issue:not([hidden])');
+    for (const group of navTracks) group.hidden = !group.querySelector('li:not([hidden])');
+    document.querySelector('#empty-filter').hidden = visible > 0 || (selected === undefined && !findingFilter.value && selectedView === 'all');
+  }
+  function selectView(view) {
+    selectedView = view;
+    for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.reviewView === view));
+    arrangeIssues();
+  }
+
+  typeFilter.addEventListener('change', arrangeIssues);
+  findingFilter.addEventListener('change', arrangeIssues);
+  issueSort.addEventListener('change', arrangeIssues);
+  document.querySelector('main').addEventListener('click', event => {
+    const link = event.target.closest('.affected-index a, .related-findings a');
+    if (!link) return;
+    const destination = document.getElementById(link.hash.slice(1));
+    if (cleared?.contains(destination)) {
+      cleared.open = true;
+      return;
+    }
+    if (!destination?.hidden) return;
+    typeFilter.value = '';
+    findingFilter.value = '';
+    selectView('all');
+  });
+
+  function showSource(link) {
+    const url = new URL(link.href);
+    const page = url.hash.match(/^#page=(\d+)$$/);
+    const local = url.protocol === 'file:' && !link.getAttribute('href').startsWith('#');
+    document.querySelector('#source-name').textContent = link.dataset.sourceName;
+    document.querySelector('#source-page').textContent = page ? page[1] : '';
+    const pathname = decodeURIComponent(url.pathname);
+    const windowsPath = /^\/[a-z]:/i.test(pathname) || Boolean(url.hostname);
+    const localPath = url.hostname ? '//' + url.hostname + pathname : pathname.replace(/^\/(?=[a-z]:)/i, '');
+    document.querySelector('#source-path').textContent = windowsPath ? localPath.replaceAll('/', '\\') : localPath;
+    for (const element of sourceDialog.querySelectorAll('[data-source-detail]')) {
+      element.hidden = element.dataset.sourceDetail === 'page' ? !page : !local;
+    }
+    sourceOpen.href = link.href;
+    sourceOpen.target = local ? '_blank' : '_self';
+    sourceOpen.textContent = local ? '開啟本機檔案' : '查看示範說明';
+    sourceDialog.showModal();
+  }
+
+  sourceOpen.addEventListener('click', () => {
+    if (sourceOpen.target === '_self') sourceDialog.close();
+  });
+
+  function commentFor(card, language) {
+    return card.querySelector('.comment-text[lang="' + language + '"]');
+  }
+
+  for (const {card} of vendorIssues) {
+    const language = card.querySelector('.comment-language');
+    const updateLanguage = () => {
+      const selected = commentFor(card, language.value);
+      const exists = Boolean(selected.textContent.trim());
+      for (const node of card.querySelectorAll('.comment-text')) node.hidden = node !== selected || !exists;
+      card.querySelector('.missing-comment').hidden = exists;
+      card.querySelector('[data-copy="one"]').disabled = !exists;
+    };
+    language.addEventListener('change', updateLanguage);
+    updateLanguage();
+  }
+
+  for (const button of copyAllButtons) {
+    const track = button.closest('.copy-all-actions').dataset.track;
+    button.disabled = !vendorTrack(track).some(({card}) => commentFor(card, button.dataset.lang).textContent.trim());
+  }
+
+  function updateProgress() {
+    const completed = issues.filter(issue => issue.check.checked).length;
+    progress.textContent = '已確認 ' + completed + ' / ' + issues.length + ' 項';
+    for (const {entry, check} of issues) entry.classList.toggle('is-complete', check.checked);
+  }
+
+  for (const card of [...issues.map(issue => issue.card), ...clearedCards]) {
+    const check = card.querySelector('.review-check');
+    const checkKey = storagePrefix + card.id + ':check';
+    const noteKey = storagePrefix + card.id + ':note';
+    const textarea = card.querySelector('.review-note textarea');
+    const noteMark = card.querySelector('.note-mark');
+    const noteStatus = card.querySelector('.note-status');
+    const checkStatus = card.querySelector('.check-status');
+    let savedNote = '';
+    try {
+      check.checked = localStorage.getItem(checkKey) === '1';
+      savedNote = localStorage.getItem(noteKey) || '';
+    } catch {
+      checkStatus.textContent = '此瀏覽器目前無法讀取本機審查紀錄。';
+    }
+    textarea.value = savedNote;
+    noteMark.hidden = !savedNote;
+
+    check.addEventListener('change', () => {
+      try {
+        if (check.checked) localStorage.setItem(checkKey, '1');
+        else localStorage.removeItem(checkKey);
+        checkStatus.textContent = '';
+      } catch {
+        check.checked = !check.checked;
+        checkStatus.textContent = '無法儲存勾選狀態。';
+      }
+      updateProgress();
+    });
+    textarea.addEventListener('input', () => {
+      noteStatus.textContent = textarea.value === savedNote ? '' : '尚未儲存';
+    });
+    card.querySelector('.save-note').addEventListener('click', () => {
+      const value = textarea.value.trim() ? textarea.value : '';
+      try {
+        if (value) localStorage.setItem(noteKey, value);
+        else localStorage.removeItem(noteKey);
+        savedNote = textarea.value = value;
+        noteMark.hidden = !value;
+        noteStatus.textContent = value ? '已儲存於此瀏覽器' : '已清除';
+      } catch {
+        noteStatus.textContent = '無法儲存，請保留目前輸入。';
+      }
+    });
+  }
+  updateProgress();
   const selectText = (node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -169,29 +490,44 @@ $issues</main>
     }
   }
   document.addEventListener('click', async (event) => {
+    const source = event.target.closest('a[data-source-name]');
+    if (source && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      showSource(source);
+      return;
+    }
     const copyButton = event.target.closest('[data-copy]');
     if (copyButton) {
       const copyAll = copyButton.dataset.copy === 'all';
-      const selected = copyAll ? null : copyButton.closest('.comment').querySelector('.comment-text');
+      const card = copyButton.closest('.issue');
+      const selected = copyAll ? null : commentFor(card, card.querySelector('.comment-language').value);
+      const comments = copyAll
+        ? vendorTrack(copyButton.closest('.copy-all-actions').dataset.track)
+            .map(({card}) => commentFor(card, copyButton.dataset.lang)).filter(node => node.textContent.trim())
+        : [selected];
+      const copyLabel = copyButton.textContent;
       const text = copyAll
-        ? commentTexts.map((node, i) => `$${i + 1}. $${node.textContent.trim()}`).join('\n\n')
+        ? comments.map(node => Number(node.closest('.issue').dataset.number) + '. ' + node.textContent.trim()).join('\n\n')
         : selected.textContent.trim();
       const copied = await copyText(text);
       copyButton.focus({preventScroll: true});
       if (copied) {
-        const original = copyButton.dataset.label || copyButton.textContent;
-        copyButton.dataset.label = original;
-        copyButton.textContent = '已複製';
-        clearTimeout(copyButton.resetTimer);
-        copyButton.resetTimer = setTimeout(() => { copyButton.textContent = original; }, 1500);
-        statusLabel.textContent = copyAll ? `已複製 $${commentTexts.length} 則 comments` : '已複製此則 comment';
+        statusLabel.textContent = '已複製 ' + comments.length + ' 則 comment';
+        if (!copyAll) {
+          copyButton.textContent = '已複製';
+          clearTimeout(copyButton.resetTimer);
+          copyButton.resetTimer = setTimeout(() => { copyButton.textContent = '複製'; }, 1500);
+        }
       } else if (selected) {
         selectText(selected);
         statusLabel.textContent = '已選取文字，請按 Ctrl+C。';
         copyButton.textContent = '已選取';
+        clearTimeout(copyButton.resetTimer);
+        copyButton.resetTimer = setTimeout(() => { copyButton.textContent = '複製'; }, 1500);
       } else {
         const fallback = document.createElement('dialog');
-        fallback.innerHTML = '<form method="dialog" class="dialog-head"><strong>全部英文 comments</strong><button class="close">關閉</button></form><textarea readonly aria-label="全部英文 comments，按 Ctrl+C 複製" style="width:min(72vw,900px);height:60vh"></textarea>';
+        fallback.innerHTML = '<form method="dialog" class="dialog-head"><strong></strong><button class="close">關閉</button></form><textarea readonly aria-label="按 Ctrl+C 複製" style="width:min(72vw,900px);height:60vh"></textarea>';
+        fallback.querySelector('strong').textContent = copyLabel;
         document.body.append(fallback);
         fallback.querySelector('textarea').value = text;
         fallback.showModal();
@@ -209,6 +545,7 @@ $issues</main>
       viewer.showModal();
     }
     if (event.target === viewer && viewer.open) viewer.close();
+    if (event.target === sourceDialog && sourceDialog.open) sourceDialog.close();
   });
 </script>
 </body>
