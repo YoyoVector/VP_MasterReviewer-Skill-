@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="__OWL_THEME__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="owl-session" content="__OWL_SESSION__">
+  <title>文件審查 · Reviewer_Owl</title>
+  <link rel="icon" href="/logo.png" type="image/png">
+  <link rel="stylesheet" href="/intake.css">
+  <script src="/intake.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-document" viewBox="0 0 48 56"><path d="M30 3H10a5 5 0 0 0-5 5v40a5 5 0 0 0 5 5h28a5 5 0 0 0 5-5V16L30 3Z"/><path d="M30 3v11a2 2 0 0 0 2 2h11M14 25h11m-11 8h20M14 41h15"/></symbol>
+    <symbol id="icon-layers" viewBox="0 0 48 56"><path d="M4 18 24 5l20 13-20 13L4 18Zm0 10 20 13 20-13M4 38l20 13 20-13"/></symbol>
+    <symbol id="icon-monitor" viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="17" rx="1"/><path d="M16 22v5m-6 0h12"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.08a1.65 1.65 0 0 0-1.08-1.5 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.08a1.65 1.65 0 0 0 1.5-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.08a1.65 1.65 0 0 0 1 1.5 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.5 1h.1a2 2 0 0 1 0 4h-.08a1.65 1.65 0 0 0-1.52 1Z"/></symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20 15.1a8.5 8.5 0 0 1-11.1-11A8.5 8.5 0 1 0 20 15.1Z"/></symbol>
+  </svg>
+
+  <div class="shell">
+    <header class="masthead">
+      <div class="brand">Reviewer_Owl</div>
+      <button id="open-preferences" class="icon-button" type="button" aria-label="介面設定" aria-haspopup="dialog" aria-controls="preferences-dialog" title="介面設定"><svg aria-hidden="true"><use href="#icon-settings"/></svg></button>
+    </header>
+
+    <main>
+      <section id="review-status" class="review-status" aria-labelledby="status-title" hidden>
+        <div class="status-main">
+          <ol id="review-phases" class="review-phases" aria-label="審查階段" hidden>
+            <li data-review-phase="prepare"><span></span>準備</li>
+            <li data-review-phase="review"><span></span>取證比對</li>
+            <li data-review-phase="finish"><span></span>報告驗證</li>
+          </ol>
+          <div class="status-copy" role="status">
+            <h2 id="status-title"></h2>
+            <p id="status-detail"></p>
+          </div>
+          <p id="review-duration" class="review-duration" hidden><span></span> <time></time></p>
+          <div id="review-estimate" class="review-estimate" hidden>
+            <div class="progress-number"><span id="progress-qualifier"></span><strong id="progress-label"></strong></div>
+            <div id="review-meter" class="progress-display">
+              <progress id="progress-bar" max="100" value="0" aria-label="審查進度"></progress>
+              <span class="progress-effect" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div id="stop-actions" class="report-actions" hidden>
+            <button id="stop-review" class="secondary stop-button" type="button">停止審查</button>
+          </div>
+          <div id="report-actions" class="report-actions" hidden>
+            <button id="open-report" class="secondary" type="button">開啟 HTML 報告</button>
+            <button id="download-report" class="secondary" type="button">下載報告</button>
+            <button id="open-codex" class="secondary" type="button" hidden>在 VS Code 開啟原對話</button>
+          </div>
+        </div>
+        <div id="review-animation" class="review-animation" aria-hidden="true" hidden>
+          <div class="owl-orbit"></div>
+          <span class="owl-scene-spark"></span>
+          <img class="owl-pose" data-pose="prepare" src="/owl-prepare.png" alt="" width="180" height="180">
+          <img class="owl-pose" data-pose="review" src="/owl-review.png" alt="" width="180" height="180">
+          <img class="owl-pose" data-pose="finish" src="/owl-finish.png" alt="" width="180" height="180">
+        </div>
+      </section>
+
+      <div class="intro">
+        <div><h1>文件審查</h1><p>用 AI 檢查技術文件、比對參考資料，產出附證據的審查報告。可將同意的意見自動加註到 PDF 副本。</p></div>
+        <div class="owl-mark"><span class="owl-spark" aria-hidden="true"></span><img src="/logo.png" width="191" height="191" alt="Reviewer_Owl 貓頭鷹標誌"></div>
+      </div>
+
+      <ol class="intake-steps" aria-label="審查步驟">
+        <li><span>1</span>加入受審與參考文件</li>
+        <li><span>2</span>選擇分析工具</li>
+        <li><span>3</span>開始審查並取得報告</li>
+      </ol>
+
+      <form id="review-form" class="review-panel">
+        <div class="columns">
+          <section class="source" data-role="targets" aria-labelledby="targets-title">
+            <h2 id="targets-title">受審文件</h2>
+            <p class="source-description">新增要審查的文件。</p>
+            <div class="picker">
+              <svg class="document-icon" aria-hidden="true"><use href="#icon-document"/></svg>
+              <p class="drop-hint" hidden>可將檔案拖曳到這裡</p>
+              <ul class="file-list" aria-label="已選取的受審文件" hidden></ul>
+              <div class="picker-actions">
+                <button class="secondary" type="button" data-action="browse" aria-label="選擇受審文件">選擇檔案</button>
+                <button class="text-button" type="button" data-action="paste" aria-label="貼上受審文件路徑">貼上路徑</button>
+              </div>
+            </div>
+          </section>
+          <section class="source" data-role="references" aria-labelledby="references-title">
+            <h2 id="references-title">參考資料</h2>
+            <p class="source-description">新增規格書、資料表或其他審查依據。</p>
+            <div class="picker">
+              <svg class="document-icon" aria-hidden="true"><use href="#icon-layers"/></svg>
+              <p class="drop-hint" hidden>可將檔案拖曳到這裡</p>
+              <ul class="file-list" aria-label="已選取的參考資料" hidden></ul>
+              <div class="picker-actions">
+                <button class="secondary" type="button" data-action="browse" aria-label="選擇參考資料">選擇檔案</button>
+                <button class="text-button" type="button" data-action="paste" aria-label="貼上參考資料路徑">貼上路徑</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="analysis-settings">
+          <fieldset class="engine" aria-describedby="engine-note">
+            <legend><svg aria-hidden="true"><use href="#icon-monitor"/></svg>分析工具</legend>
+            <div class="engine-options">
+              <label><input type="radio" name="engine" value="codex" checked>Codex</label>
+              <label><input type="radio" name="engine" value="claude">Claude Code</label>
+              <label><input type="radio" name="engine" value="deepseek">DeepSeek API</label>
+            </div>
+            <p id="engine-note">使用所選工具在 VS Code 的登入。</p>
+          </fieldset>
+          <div class="model-controls">
+            <div class="model-field"><label for="model-select">模型</label><select id="model-select"><option value="">查詢預設模型…</option></select></div>
+            <div class="model-field"><label for="effort-select">推理強度</label><select id="effort-select"><option value="">查詢預設強度…</option></select></div>
+            <div class="model-field custom-model-field" id="custom-model-field" hidden><label for="custom-model">模型識別碼</label><input id="custom-model" maxlength="100" spellcheck="false" autocomplete="off"></div>
+          </div>
+          <div class="model-catalog">
+            <p id="catalog-status" aria-live="polite"></p>
+            <button id="refresh-models" class="text-button" type="button">重新同步</button>
+          </div>
+          <div id="deepseek-controls" class="deepseek-controls" hidden>
+            <button id="deepseek-key" class="secondary" type="button">輸入 API 金鑰</button>
+            <button id="forget-key" class="text-button" type="button" hidden>清除金鑰</button>
+            <span id="key-status" role="status">金鑰僅供這個視窗使用。</span>
+          </div>
+        </div>
+        <footer class="review-actions">
+          <p id="transfer-summary" hidden></p>
+          <button id="start-review" class="primary" type="submit"><span>開始審查</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+        </footer>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="preferences-dialog" aria-labelledby="preferences-title">
+    <div class="preferences-header">
+      <h2 id="preferences-title">介面設定</h2>
+      <button class="icon-button" type="button" data-close="preferences-dialog" aria-label="關閉設定" title="關閉設定"><svg aria-hidden="true"><use href="#icon-close"/></svg></button>
+    </div>
+    <fieldset class="preferences-group">
+      <legend>色調</legend>
+      <div class="theme-switch" role="group" aria-label="色調">
+        <button type="button" data-set-theme="light" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-sun"/></svg>淺色</button>
+        <button type="button" data-set-theme="dark" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-moon"/></svg>暗色</button>
+      </div>
+    </fieldset>
+    <fieldset class="preferences-group">
+      <legend>進度條特效</legend>
+      <div class="progress-options">
+        <label><input type="radio" name="progress-effect" value="sweep" checked>流光</label>
+        <label><input type="radio" name="progress-effect" value="pulse">脈衝</label>
+        <label><input type="radio" name="progress-effect" value="dots">跳點</label>
+        <label><input type="radio" name="progress-effect" value="still">靜態</label>
+      </div>
+      <div class="progress-preview">
+        <div class="progress-preview-label"><span>預覽</span><span aria-hidden="true">64%</span></div>
+        <div class="progress-display" data-animate-progress>
+          <progress max="100" value="64" aria-label="進度條預覽"></progress>
+          <span class="progress-effect" aria-hidden="true"></span>
+        </div>
+      </div>
+    </fieldset>
+  </dialog>
+
+  <dialog id="path-dialog" aria-labelledby="path-title">
+    <form id="path-form">
+      <h2 id="path-title"></h2>
+      <label for="path-input">每行貼上一個本機檔案或資料夾路徑。</label>
+      <textarea id="path-input" rows="5" spellcheck="false" autofocus></textarea>
+      <div class="dialog-actions"><button class="secondary" type="button" data-close="path-dialog">取消</button><button class="primary" type="submit">新增路徑</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="privacy-dialog" aria-labelledby="privacy-title">
+    <div class="preferences-header">
+      <h2 id="privacy-title">文件分享檢查</h2>
+      <button class="icon-button" type="button" data-close="privacy-dialog" aria-label="關閉分享檢查" title="關閉"><svg aria-hidden="true"><use href="#icon-close"/></svg></button>
+    </div>
+    <p id="privacy-file" class="privacy-file"></p>
+    <fieldset class="preferences-group" aria-describedby="privacy-policy">
+      <legend>傳送範圍</legend>
+      <label class="privacy-option"><input type="radio" name="transfer-mode" checked>只傳必要證據</label>
+      <label class="privacy-option"><input type="radio" name="transfer-mode" disabled>允許 AI 閱讀這份文件全文</label>
+      <p id="privacy-policy">此工作區的文件規範禁止全文上傳。</p>
+    </fieldset>
+    <p id="privacy-status" role="status"></p>
+    <div id="privacy-results"></div>
+    <div class="dialog-actions"><button class="primary" type="button" data-close="privacy-dialog">完成</button></div>
+  </dialog>
+
+  <dialog id="notice-dialog" aria-labelledby="notice-title" aria-describedby="notice-detail">
+    <div class="notice-message" role="alert"><h2 id="notice-title"></h2><p id="notice-detail"></p></div>
+    <div class="dialog-actions"><button class="primary" type="button" data-close="notice-dialog" autofocus>知道了</button></div>
+  </dialog>
+  <dialog id="key-dialog" aria-labelledby="key-title">
+    <form id="key-form" autocomplete="off">
+      <h2 id="key-title">DeepSeek API 金鑰</h2>
+      <label for="key-input">金鑰只用於向 api.deepseek.com 驗證。關閉視窗即清除。</label>
+      <input id="key-input" type="password" autocomplete="new-password" spellcheck="false" maxlength="512" required autofocus>
+      <p id="key-feedback" role="status" hidden></p>
+      <div class="dialog-actions"><button class="secondary" type="button" data-close="key-dialog">取消</button><button class="primary" type="submit">驗證金鑰</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
