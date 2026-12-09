@@ -213,6 +213,7 @@ dialog label, dialog p { display: block; margin-top: 12px; color: var(--subtle);
 .preferences-group { min-inline-size: 0; margin: 19px 0 0; padding: 0; border: 0; }
 .preferences-group legend { margin-bottom: 8px; padding: 0; color: var(--ink); font-weight: 700; }
 .preferences-group .theme-switch { width: fit-content; }
+.developer-options p { margin: 0 0 8px; color: var(--subtle); font-size: .88rem; }
 .progress-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .progress-options label { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 0; padding: 7px 5px; border: 1px solid var(--line-soft); border-radius: 7px; color: var(--ink); white-space: nowrap; cursor: pointer; font-size: .92rem; }
 .progress-options label:has(:checked) { border-color: var(--control-border); background: var(--step); color: var(--step-ink); }

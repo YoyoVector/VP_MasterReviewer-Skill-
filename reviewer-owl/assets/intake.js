@@ -28,6 +28,7 @@ const keyFeedback = document.querySelector('#key-feedback');
 const deepseekControls = document.querySelector('#deepseek-controls');
 const forgetKey = document.querySelector('#forget-key');
 const preferencesDialog = document.querySelector('#preferences-dialog');
+const demoButton = document.querySelector('#start-demo');
 const progressEffects = [...document.querySelectorAll('input[name="progress-effect"]')];
 const themeButtons = [...document.querySelectorAll('[data-set-theme]')];
 const phaseSteps = [...document.querySelectorAll('[data-review-phase]')];
@@ -57,6 +58,7 @@ let durationTimer;
 let elapsedBaseline;
 let stopping = false;
 let latestState = { stage: 'idle', version: 0 };
+let appliedDemoId;
 let settingsEngine = form.elements.engine.value;
 let deepseekKey = '';
 let keyAttempt = 0;
@@ -286,6 +288,7 @@ function setBusy(nextBusy, label = '開始審查') {
   refreshModels.disabled = busy || syncing.has(settingsEngine) || (settingsEngine === 'deepseek' && !deepseekKey);
   reportButton.disabled = busy;
   downloadButton.disabled = busy;
+  demoButton.disabled = busy || privacyPending;
   if (privacyPending) {
     for (const button of form.querySelectorAll('.file-privacy')) button.disabled = true;
     startButton.disabled = true;
@@ -317,6 +320,13 @@ function showState(state) {
   elapsedBaseline = now - Math.max(state.elapsedMs ?? 0, currentElapsed);
   latestState = state;
   setBusy(active, state.stage === 'checking' ? '正在檢查…' : state.stage === 'stopping' ? '正在停止…' : active ? '審查進行中…' : '開始審查');
+  if (state.demoInputs && state.id !== appliedDemoId) {
+    const { targets, references } = state.demoInputs;
+    files.targets = [...targets];
+    files.references = [...references];
+    appliedDemoId = state.id;
+    renderFiles();
+  }
   statusSection.hidden = state.stage === 'idle';
   statusSection.dataset.state = state.stage;
   const phase = active ? state.phase || 'prepare' : '';
@@ -577,7 +587,20 @@ for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => document.getElementById(button.dataset.close).close());
 }
 
-form.addEventListener('submit', async (event) => {
+async function submitReview(route, payload) {
+  clearTimeout(statusTimer);
+  setBusy(true, '正在檢查…');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  const result = await request(route, payload);
+  if (result.issue) {
+    showState(latestState);
+    showNotice(result.issue);
+    return;
+  }
+  showState(result.state);
+}
+
+form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (busy || privacyPending) return;
   if (!files.targets.length) {
@@ -597,16 +620,13 @@ form.addEventListener('submit', async (event) => {
   const model = tuning[engine].model;
   const preset = modelList().find((entry) => model ? entry.model === model : entry.isDefault);
   const effort = tuning[engine].effort || (preset?.applyDefaultEffort ? preset.defaultEffort : '');
-  clearTimeout(statusTimer);
-  setBusy(true, '正在檢查…');
-  window.scrollTo({ top: 0, behavior: 'instant' });
-  const result = await request('start', { ...files, engine, model, effort, ...(engine === 'deepseek' && { apiKey: deepseekKey }) });
-  if (result.issue) {
-    showState(latestState);
-    showNotice(result.issue);
-    return;
-  }
-  showState(result.state);
+  void submitReview('start', { ...files, engine, model, effort, ...(engine === 'deepseek' && { apiKey: deepseekKey }) });
+});
+
+demoButton.addEventListener('click', () => {
+  if (busy || privacyPending) return;
+  preferencesDialog.close();
+  void submitReview('start-demo', {});
 });
 
 stopButton.addEventListener('click', async () => {

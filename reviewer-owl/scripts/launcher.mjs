@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { demoReport } from './demo-report.mjs';
 import { loadModelCatalog } from './model-catalog.mjs';
 import { checkDeepSeekKey, deepseekReport, listDeepSeekModels, reviewPressureDifferences } from './deepseek.mjs';
 
@@ -405,6 +406,26 @@ async function executeDeepSeek({ directory, python, apiKey, model, effort, updat
   await renderReview(python, directory, signal);
 }
 
+async function executeDemo(job) {
+  const { directory, python, signal, updateProgress } = job;
+  await mkdir(directory, { recursive: true });
+  try {
+    await run(python.file, [...python.args, '-X', 'utf8', '-B', path.join(skill, 'scripts', 'demo_review.py')],
+      { cwd: directory, timeout: 120000, signal });
+  } catch (error) {
+    throw new Issue('開發者測試未完成', String(error.stderr || '').trim().slice(0, 220) || '無法產生或讀取本機測試 PDF。');
+  }
+  const scan = JSON.parse(await readFile(path.join(directory, 'owl-local-scan.json'), 'utf8'));
+  signal.throwIfAborted();
+  job.demoInputs = {
+    targets: scan.sources.filter(({ role }) => role === 'target').map(({ path }) => path),
+    references: scan.sources.filter(({ role }) => role === 'reference').map(({ path }) => path),
+  };
+  updateProgress(86, '已讀取並比對測試 PDF，正在產生 HTML 報告。', 'finish');
+  await writeFile(path.join(directory, 'review.json'), JSON.stringify(demoReport(scan), null, 2));
+  await renderReview(python, directory, signal);
+}
+
 async function readJson(request) {
   const chunks = [];
   let size = 0;
@@ -450,6 +471,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
 
   function jobState(job, stage, title, detail, progress, phase) {
     state = { stage, title, detail, id: job.id, progress, phase, version: state.version + 1 };
+    if (job.demoInputs) state.demoInputs = job.demoInputs;
     if (!activeStages.has(stage)) {
       state.elapsedMs = Math.round(performance.now() - job.started);
       if (stage === 'complete' && job.threadId) state.threadId = job.threadId;
@@ -461,60 +483,70 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     return activeJob ? { ...state, elapsedMs: Math.round(performance.now() - activeJob.started) } : state;
   }
 
+  async function runSelectedReview(job, payload) {
+    const { directory, engine, signal, model, effort } = job;
+    const targets = await canonicalize(payload.targets, signal);
+    signal.throwIfAborted();
+    const references = await canonicalize(payload.references, signal);
+    signal.throwIfAborted();
+    if (!targets.length) throw new Issue('請新增受審文件', '請選擇至少一份受審文件或資料夾。');
+    const targetKeys = new Set(targets.map((file) => file.toLowerCase()));
+    if (references.some((file) => targetKeys.has(file.toLowerCase()))) {
+      throw new Issue('受審與參考資料有重複', '請從其中一欄移除同一個路徑。');
+    }
+    if (engine === 'deepseek') {
+      checkDeepSeekKey(job.apiKey);
+      if (![...targets, ...references].every((file) => path.extname(file).toLowerCase() === '.pdf')) {
+        throw new Issue('DeepSeek 需要個別 PDF', '請選取有文字層的 PDF 檔案。');
+      }
+    } else {
+      job.binary = await preflight(engine, true, signal, (code) => {
+        if (/insiders/iu.test(path.basename(code))) job.ideScheme = 'vscode-insiders';
+      });
+    }
+    signal.throwIfAborted();
+    job.python = await pythonCheck(workspace, signal);
+    if (engine === 'claude') job.gitBash = await prepareGitBash(signal);
+    signal.throwIfAborted();
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, 'request.json'), JSON.stringify({ targets, references, engine, ...(model && { model }), ...(effort && { effort }) }, null, 2));
+    signal.throwIfAborted();
+    if (engine === 'claude') {
+      try {
+        const { file, args } = job.python;
+        await run(file, [...args, '-X', 'utf8', '-B', claudeEvidence, 'preflight'], { cwd: directory, signal });
+      } catch (error) {
+        throw new Issue('Claude Code 無法取用選定文件', String(error.stderr || '').trim().slice(0, 240) || '請確認來源是可讀取的未加密 PDF 或文字檔。');
+      }
+    }
+    signal.throwIfAborted();
+    jobState(job, 'running', `${engines[engine].name} 正在審查本機文件`, '正在啟動分析工具。', 17, 'prepare');
+    if (engine === 'deepseek') await executeDeepSeek(job, deepseekAdvice);
+    else await startReview(job);
+  }
+
   async function runJob(job, payload) {
-    const { id, directory, engine, signal } = job;
-    const { name } = engines[engine];
+    const { directory, engine, signal } = job;
+    job.updateProgress = (progress, detail, phase = 'review') => {
+      if (state.id === job.id && state.stage === 'running' && progress > state.progress) {
+        jobState(job, 'running', state.title, detail, progress, phase);
+      }
+    };
+    job.onThread = (threadId) => { job.threadId = threadId; };
     try {
       signal.throwIfAborted();
-      const targets = await canonicalize(payload.targets, signal);
-      signal.throwIfAborted();
-      const references = await canonicalize(payload.references, signal);
-      signal.throwIfAborted();
-      if (!targets.length) throw new Issue('請新增受審文件', '請選擇至少一份受審文件或資料夾。');
-      const targetKeys = new Set(targets.map((file) => file.toLowerCase()));
-      if (references.some((file) => targetKeys.has(file.toLowerCase()))) {
-        throw new Issue('受審與參考資料有重複', '請從其中一欄移除同一個路徑。');
-      }
-      if (engine === 'deepseek') {
-        checkDeepSeekKey(job.apiKey);
-        if (![...targets, ...references].every((file) => path.extname(file).toLowerCase() === '.pdf')) {
-          throw new Issue('DeepSeek 需要個別 PDF', '請選取有文字層的 PDF 檔案。');
-        }
+      if (engine === 'demo') {
+        job.python = await pythonCheck(workspace, signal);
+        signal.throwIfAborted();
+        jobState(job, 'running', '正在執行開發者測試', '正在生成並讀取三份本機測試 PDF。', 22, 'review');
+        await executeDemo(job);
       } else {
-        job.binary = await preflight(engine, true, signal, (code) => {
-          if (/insiders/iu.test(path.basename(code))) job.ideScheme = 'vscode-insiders';
-        });
+        await runSelectedReview(job, payload);
       }
-      signal.throwIfAborted();
-      job.python = await pythonCheck(workspace, signal);
-      if (engine === 'claude') job.gitBash = await prepareGitBash(signal);
-      signal.throwIfAborted();
-      await mkdir(directory, { recursive: true });
-      const { model, effort } = job;
-      await writeFile(path.join(directory, 'request.json'), JSON.stringify({ targets, references, engine, ...(model && { model }), ...(effort && { effort }) }, null, 2));
-      signal.throwIfAborted();
-      if (engine === 'claude') {
-        try {
-          const { file, args } = job.python;
-          await run(file, [...args, '-X', 'utf8', '-B', claudeEvidence, 'preflight'], { cwd: directory, signal });
-        } catch (error) {
-          throw new Issue('Claude Code 無法取用選定文件', String(error.stderr || '').trim().slice(0, 240) || '請確認來源是可讀取的未加密 PDF 或文字檔。');
-        }
-      }
-      signal.throwIfAborted();
-      job.updateProgress = (progress, detail, phase = 'review') => {
-        if (state.id === id && state.stage === 'running' && progress > state.progress) {
-          jobState(job, 'running', state.title, detail, progress, phase);
-        }
-      };
-      job.onThread = (threadId) => { job.threadId = threadId; };
-      jobState(job, 'running', `${name} 正在審查本機文件`, '正在啟動分析工具。', 17, 'prepare');
-      if (engine === 'deepseek') await executeDeepSeek(job, deepseekAdvice);
-      else await startReview(job);
       signal.throwIfAborted();
       report = path.join(directory, 'review.html');
       ideScheme = job.ideScheme;
-      jobState(job, 'complete', '審查完成', report, 100);
+      jobState(job, 'complete', engine === 'demo' ? '開發者測試完成' : '審查完成', report, 100);
     } catch (error) {
       if (signal.aborted) {
         jobState(job, 'stopped', '審查已停止', '可以調整文件或設定後，再按「開始審查」。');
@@ -525,6 +557,20 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     } finally {
       delete job.apiKey;
     }
+  }
+
+  function startJob(engine, payload) {
+    const controller = new AbortController();
+    const id = `${new Date().toISOString().replace(/[:.]/gu, '-').slice(0, 19)}-${randomUUID().slice(0, 8)}`;
+    const directory = path.join(workspace, 'Reviewer Owl Reports', id);
+    const { model = '', effort = '' } = payload;
+    const job = { id, directory, workspace, engine, model, effort, controller, signal: controller.signal,
+      started: performance.now(), ideScheme: 'vscode', ...(engine === 'deepseek' && { apiKey: payload.apiKey }) };
+    activeJob = job;
+    const detail = engine === 'demo' ? '正在準備本機 PDF 工具。' : `正在檢查 ${engines[engine].name} 和本機文件。`;
+    jobState(job, 'checking', '正在準備審查', detail, 5, 'prepare');
+    void runJob(job, payload);
+    return { state: currentState() };
   }
 
   async function api(route, payload) {
@@ -599,11 +645,12 @@ export async function createLauncher({ workspace, dependencies = {} }) {
       }
       return { opened: true };
     }
-    if (route !== 'start') return null;
+    if (route !== 'start' && route !== 'start-demo') return null;
     if (Object.hasOwn(payload, 'fullUpload') && (!Array.isArray(payload.fullUpload) || payload.fullUpload.length)) {
       throw new Issue('此工作區禁止全文上傳', '可改用只傳必要證據進行審查。');
     }
     if (activeStages.has(state.stage) || scanningFile) throw new Issue('本機工具正在處理文件', '請等目前的作業完成。');
+    if (route === 'start-demo') return startJob('demo', {});
     const { engine } = payload;
     if (!Object.hasOwn(engines, engine)) throw new Issue('請選擇分析工具', '請選擇可用的分析工具。');
     const model = payload.model ?? '';
@@ -614,15 +661,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
       throw new Issue('模型或推理設定無效', '請重新選擇模型和推理強度。');
     }
 
-    const controller = new AbortController();
-    const id = `${new Date().toISOString().replace(/[:.]/gu, '-').slice(0, 19)}-${randomUUID().slice(0, 8)}`;
-    const directory = path.join(workspace, 'Reviewer Owl Reports', id);
-    const job = { id, directory, workspace, engine, model, effort, controller, signal: controller.signal,
-      started: performance.now(), ideScheme: 'vscode', ...(engine === 'deepseek' && { apiKey: payload.apiKey }) };
-    activeJob = job;
-    jobState(job, 'checking', '正在準備審查', `正在檢查 ${engines[engine].name} 和本機文件。`, 5, 'prepare');
-    void runJob(job, payload);
-    return { state: currentState() };
+    return startJob(engine, { ...payload, model, effort });
   }
 
   function respond(response, status, body, type = 'application/json; charset=utf-8', headers = {}) {
