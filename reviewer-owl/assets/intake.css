@@ -132,6 +132,12 @@ h2 { font-size: clamp(1.55rem, 2.9vw, 2.05rem); line-height: 1.2; }
 .model-controls { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 9px 13px; margin-top: 14px; }
 .model-field label { display: block; margin-bottom: 4px; font-weight: 650; font-size: .93rem; }
 .custom-model-field { grid-column: 1 / -1; }
+.keep-alive { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 13px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; }
+.keep-alive > div:first-child { flex: 1 1 245px; min-width: 0; }
+.keep-alive p { margin-top: 3px; color: var(--subtle); font-size: .86rem; }
+.keep-alive h3, .keep-alive-choice { margin: 0; font-weight: 650; font-size: .95rem; }
+.keep-alive-choice { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.keep-alive-choice input { width: 16px; height: 16px; margin: 0; accent-color: var(--indigo); }
 .deepseek-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 11px; }
 .deepseek-controls span { color: var(--subtle); font-size: .88rem; }
 .primary { display: inline-flex; justify-content: center; align-items: center; gap: 10px; min-height: 50px; padding: 11px 23px; border: 1px solid transparent; background: var(--accent); color: var(--on-accent); font-size: 1.16rem; }

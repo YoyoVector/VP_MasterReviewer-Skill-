@@ -9,6 +9,12 @@ const reportActions = document.querySelector('#report-actions');
 const stopActions = document.querySelector('#stop-actions');
 const stopButton = document.querySelector('#stop-review');
 const codexButton = document.querySelector('#open-codex');
+const keepAlivePanel = document.querySelector('#keep-alive-panel');
+const keepAliveStatus = document.querySelector('#keep-alive-status');
+const keepAliveToggle = document.querySelector('#keep-alive-toggle');
+const keepAliveSettings = document.querySelector('#keep-alive-settings');
+const keepAliveEnabled = document.querySelector('#keep-alive-enabled');
+const keepAliveInterval = document.querySelector('#keep-alive-interval');
 const duration = document.querySelector('#review-duration');
 const durationLabel = duration.querySelector('span');
 const durationTime = duration.querySelector('time');
@@ -58,6 +64,7 @@ let statusTimer;
 let durationTimer;
 let elapsedBaseline;
 let stopping = false;
+let changingKeepAlive = false;
 let latestState = { stage: 'idle', version: 0 };
 let appliedDemoId;
 let settingsEngine = form.elements.engine.value;
@@ -94,9 +101,9 @@ if (preferencesDialog) {
   });
 }
 
-async function request(route, data, format = 'json') {
+async function request(route, data, format = 'json', keepalive = false) {
   const unavailable = { title: '無法連線到本機啟動器', detail: '請重新開啟 Reviewer Owl.cmd。已啟動的審查可能仍在背景執行。' };
-  const options = { headers: { 'X-Owl-Session': session } };
+  const options = { headers: { 'X-Owl-Session': session }, keepalive };
   if (data !== undefined) {
     options.method = 'POST';
     options.headers['Content-Type'] = 'application/json';
@@ -312,6 +319,35 @@ function updateDuration() {
   durationTime.textContent = display;
 }
 
+function isKeepingAlive(state) {
+  return state?.stage === 'waiting' || state?.stage === 'sending';
+}
+
+function updateKeepAlive(status) {
+  keepAlivePanel.hidden = !status;
+  if (!status) return;
+  const active = isKeepingAlive(status);
+  keepAliveToggle.disabled = changingKeepAlive;
+  keepAliveToggle.textContent = active ? '停止續留' : '開始續留';
+  const localTime = value => new Date(value).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+  const descriptions = {
+    off: '可開始續留本次審查的原對話。',
+    waiting: status.nextAt ? `下次 ${localTime(status.nextAt)} 發送` : `本輪將於 ${localTime(status.endsAt)} 結束`,
+    sending: '正在原對話發送「請稍等」',
+    stopped: '續留已停止',
+    opened: '已停止續留，可在 VS Code 繼續原對話',
+    finished: '本輪續留時間已到',
+    failed: '未能續接原對話，已停止自動發送',
+    disconnected: '啟動器畫面已離線，續留已停止',
+    'cache-miss': '最近一次沒有命中快取，已停止自動發送',
+  };
+  const details = [descriptions[status.stage]];
+  if (status.sent) details.push(`已送出 ${status.sent} 次`);
+  if (status.usage) details.push(`最近一次快取 ${status.usage.cached.toLocaleString()} / ${status.usage.input.toLocaleString()} input tokens`);
+  const message = details.join(' · ');
+  if (keepAliveStatus.textContent !== message) keepAliveStatus.textContent = message;
+}
+
 function showState(state) {
   if (state.version < latestState.version) return;
   const active = activeStages.has(state.stage);
@@ -344,6 +380,7 @@ function showState(state) {
   activeReport = state.stage === 'complete' ? state.id : null;
   reportActions.hidden = !activeReport;
   codexButton.hidden = !activeReport || !state.threadId;
+  updateKeepAlive(state.keepAlive);
   stopActions.hidden = !active || !state.id;
   stopButton.disabled = stopping || state.stage === 'stopping';
   stopButton.textContent = stopButton.disabled ? '正在停止…' : '停止審查';
@@ -360,6 +397,7 @@ function showState(state) {
   document.querySelector('#progress-label').textContent = showProgress ? `${state.progress}%` : '';
   clearTimeout(statusTimer);
   if (active) statusTimer = setTimeout(readState, 1000);
+  else if (isKeepingAlive(state.keepAlive)) statusTimer = setTimeout(readState, 3000);
 }
 
 async function readState() {
@@ -368,6 +406,9 @@ async function readState() {
     if (activeStages.has(latestState.stage)) {
       document.querySelector('#status-detail').textContent = '與本機啟動器的連線中斷，正在重新連線。';
       statusTimer = setTimeout(readState, 2000);
+    } else if (isKeepingAlive(latestState.keepAlive)) {
+      keepAliveStatus.textContent = '與本機啟動器的連線中斷，正在重新連線。';
+      statusTimer = setTimeout(readState, 3000);
     }
     return;
   }
@@ -437,6 +478,7 @@ function switchEngine() {
   displayModels(tuning[settingsEngine]);
   const deepseek = settingsEngine === 'deepseek';
   deepseekControls.hidden = !deepseek;
+  keepAliveSettings.hidden = settingsEngine !== 'codex';
   document.querySelector('#engine-note').textContent = deepseek
     ? '只檢查有文字的 PDF 壓力欄位。文件內的查核留在本機，跨文件差異只傳匿名比對結果。'
     : '使用所選工具在 VS Code 的登入。';
@@ -636,7 +678,11 @@ form.addEventListener('submit', (event) => {
   const model = tuning[engine].model;
   const preset = modelList().find((entry) => model ? entry.model === model : entry.isDefault);
   const effort = tuning[engine].effort || (preset?.applyDefaultEffort ? preset.defaultEffort : '');
-  void submitReview('start', { ...files, engine, model, effort, ...(engine === 'deepseek' && { apiKey: deepseekKey }) });
+  void submitReview('start', {
+    ...files, engine, model, effort,
+    ...(engine === 'codex' && { keepAlive: keepAliveEnabled.checked, keepAliveInterval: Number(keepAliveInterval.value) }),
+    ...(engine === 'deepseek' && { apiKey: deepseekKey }),
+  });
 });
 
 demoButton.addEventListener('click', () => {
@@ -663,6 +709,22 @@ stopButton.addEventListener('click', async () => {
 codexButton.addEventListener('click', async () => {
   const result = await request('open-codex', { id: activeReport });
   if (result.issue) showNotice(result.issue);
+  else showState(result.state);
+});
+
+keepAliveToggle.addEventListener('click', async () => {
+  if (!activeReport || changingKeepAlive) return;
+  const route = isKeepingAlive(latestState.keepAlive) ? 'keep-alive-stop' : 'keep-alive-start';
+  changingKeepAlive = keepAliveToggle.disabled = true;
+  const result = await request(route, { id: activeReport, interval: Number(keepAliveInterval.value) });
+  changingKeepAlive = false;
+  if (result.issue) {
+    updateKeepAlive(latestState.keepAlive);
+    showNotice(result.issue);
+  } else showState(result.state);
+});
+window.addEventListener('pagehide', () => {
+  if (activeReport && isKeepingAlive(latestState.keepAlive)) void request('keep-alive-stop', { id: activeReport }, 'json', true);
 });
 
 reportButton.addEventListener('click', async () => {

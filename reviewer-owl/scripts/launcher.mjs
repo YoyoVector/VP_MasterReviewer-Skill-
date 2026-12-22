@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { demoReport } from './demo-report.mjs';
 import { loadModelCatalog } from './model-catalog.mjs';
 import { checkDeepSeekKey, deepseekReport, listDeepSeekModels, reviewPressureDifferences } from './deepseek.mjs';
+import { createKeepAlive, keepAliveIntervals, keepAlivePrompt } from './codex-keep-alive.mjs';
 
 const runFile = promisify(execFile);
 const skill = fileURLToPath(new URL('../', import.meta.url));
@@ -265,6 +266,26 @@ function codexArguments(directory, model, effort) {
   ];
 }
 
+export async function resumeCodex({ binary, directory, model, effort, threadId }, signal, execute = run) {
+  const args = [
+    ...authArgs, '-a', 'never', 'exec', '--ignore-user-config', '--skip-git-repo-check', '--json',
+    '-s', 'read-only', '-c', 'windows.sandbox="unelevated"', '-c', 'web_search="disabled"',
+    '-c', 'mcp_servers={}', '--disable', 'hooks', '--disable', 'shell_tool', '--disable', 'unified_exec',
+    '--disable', 'multi_agent', '--cd', directory,
+    ...(model ? ['--model', model] : []),
+    ...(effort ? ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`] : []),
+    'resume', threadId, keepAlivePrompt,
+  ];
+  const { stdout } = await execute(binary, args, { cwd: directory, env: oauthEnvironment('codex'), timeout: 45000, signal });
+  const events = stdout.split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line));
+  const completed = events.find(event => event.type === 'turn.completed');
+  if (!completed || !events.some(event => event.type === 'thread.started' && event.thread_id === threadId)) {
+    throw new Error('Codex did not finish a turn on the original thread.');
+  }
+  const { input_tokens: input, cached_input_tokens: cached } = completed.usage ?? {};
+  return Number.isSafeInteger(input) && Number.isSafeInteger(cached) ? { input, cached } : undefined;
+}
+
 function shellQuote(value) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
@@ -462,6 +483,12 @@ export async function createLauncher({ workspace, dependencies = {} }) {
   let scanningFile = false;
   let idleTimer;
   let origin;
+  const keepAlive = createKeepAlive({
+    send: dependencies.resumeCodex ?? resumeCodex,
+    minuteMs: dependencies.keepAliveMinuteMs,
+    contactTimeoutMs: dependencies.keepAliveContactTimeoutMs,
+    onChange: () => { state = { ...state, version: state.version + 1 }; },
+  });
   const page = (await readFile(path.join(skill, 'assets', 'intake.html'), 'utf8')).replace('__OWL_SESSION__', session);
 
   function touch() {
@@ -483,7 +510,8 @@ export async function createLauncher({ workspace, dependencies = {} }) {
   }
 
   function currentState() {
-    return activeJob ? { ...state, elapsedMs: Math.round(performance.now() - activeJob.started) } : state;
+    if (activeJob) return { ...state, elapsedMs: Math.round(performance.now() - activeJob.started) };
+    return keepAlive.status ? { ...state, keepAlive: keepAlive.status } : state;
   }
 
   async function runSelectedReview(job, payload) {
@@ -528,7 +556,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     else await startReview(job);
   }
 
-  async function runJob(job, payload) {
+  async function runJob(job, payload, previousKeepAlive) {
     const { directory, engine, signal } = job;
     job.updateProgress = (progress, detail, phase = 'review') => {
       if (state.id === job.id && state.stage === 'running' && progress > state.progress) {
@@ -537,6 +565,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     };
     job.onThread = (threadId) => { job.threadId = threadId; };
     try {
+      await previousKeepAlive;
       signal.throwIfAborted();
       if (engine === 'demo') {
         job.python = await pythonCheck(workspace, signal);
@@ -550,6 +579,10 @@ export async function createLauncher({ workspace, dependencies = {} }) {
       report = path.join(directory, 'review.html');
       ideScheme = job.ideScheme;
       jobState(job, 'complete', engine === 'demo' ? '開發者測試完成' : '審查完成', report, 100);
+      if (engine === 'codex' && codexThreadId.test(job.threadId ?? '')) {
+        const { binary, model, effort, threadId } = job;
+        keepAlive.attach({ binary, directory, model, effort, threadId }, payload.keepAliveInterval, payload.keepAlive === true);
+      }
     } catch (error) {
       if (signal.aborted) {
         jobState(job, 'stopped', '審查已停止', '可以調整文件或設定後，再按「開始審查」。');
@@ -563,6 +596,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
   }
 
   function startJob(engine, payload) {
+    const previousKeepAlive = keepAlive.clear();
     const controller = new AbortController();
     const id = `${new Date().toISOString().replace(/[:.]/gu, '-').slice(0, 19)}-${randomUUID().slice(0, 8)}`;
     const directory = path.join(workspace, 'Reviewer Owl Reports', id);
@@ -572,7 +606,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     activeJob = job;
     const detail = engine === 'demo' ? '正在準備本機 PDF 工具。' : `正在檢查 ${engines[engine].name} 和本機文件。`;
     jobState(job, 'checking', '正在準備審查', detail, 5, 'prepare');
-    void runJob(job, payload);
+    void runJob(job, payload, previousKeepAlive);
     return { state: currentState() };
   }
 
@@ -641,12 +675,26 @@ export async function createLauncher({ workspace, dependencies = {} }) {
       if (state.stage !== 'complete' || state.id !== payload.id || !state.threadId) {
         throw new Issue('找不到這次的 GPT (codex) 對話', '使用 GPT (codex) 完成審查後即可從這裡開啟。');
       }
+      const threadId = state.threadId;
+      const scheme = ideScheme;
+      await keepAlive.stop('opened');
       try {
-        await desktop('open', `${ideScheme}://openai.chatgpt/local/${state.threadId}`);
+        await desktop('open', `${scheme}://openai.chatgpt/local/${threadId}`);
       } catch {
-        throw new Issue('無法開啟 VS Code 的原對話', `可在 VS Code 終端機執行 codex resume ${state.threadId}。`);
+        throw new Issue('無法開啟 VS Code 的原對話', `可在 VS Code 終端機執行 codex resume ${threadId}。`);
       }
-      return { opened: true };
+      return { opened: true, state: currentState() };
+    }
+    if (route === 'keep-alive-start' || route === 'keep-alive-stop') {
+      if (state.stage !== 'complete' || payload.id !== state.id || !keepAlive.status) {
+        throw new Issue('找不到可續留的 GPT 對話', '請使用 GPT (codex) 完成一次審查。');
+      }
+      if (route === 'keep-alive-stop') await keepAlive.stop();
+      else {
+        if (!keepAliveIntervals.includes(payload.interval)) throw new Issue('發送間隔無效', '請從下拉選單選擇間隔。');
+        keepAlive.start(payload.interval);
+      }
+      return { state: currentState() };
     }
     if (route !== 'start' && route !== 'start-demo') return null;
     if (Object.hasOwn(payload, 'fullUpload') && (!Array.isArray(payload.fullUpload) || payload.fullUpload.length)) {
@@ -658,13 +706,17 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     if (!Object.hasOwn(engines, engine)) throw new Issue('請選擇分析工具', '請選擇可用的分析工具。');
     const model = payload.model ?? '';
     const effort = payload.effort ?? '';
+    const keepAliveInterval = payload.keepAliveInterval ?? keepAliveIntervals[0];
     const levels = engine === 'codex' ? ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
       : engine === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['none', 'low', 'high', 'max'];
     if (typeof model !== 'string' || (model && !/^[\w][\w.:/[\]-]{0,99}$/u.test(model)) || typeof effort !== 'string' || (effort && !levels.includes(effort))) {
       throw new Issue('模型或推理設定無效', '請重新選擇模型和推理強度。');
     }
+    if (engine === 'codex' && !keepAliveIntervals.includes(keepAliveInterval)) {
+      throw new Issue('發送間隔無效', '請從下拉選單選擇間隔。');
+    }
 
-    return startJob(engine, { ...payload, model, effort });
+    return startJob(engine, { ...payload, model, effort, keepAliveInterval });
   }
 
   function respond(response, status, body, type = 'application/json; charset=utf-8', headers = {}) {
@@ -697,6 +749,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
         return;
       }
       if (request.method === 'GET' && request.url === '/api/state') {
+        keepAlive.contact();
         respond(response, 200, { state: currentState() });
         return;
       }
@@ -725,7 +778,11 @@ export async function createLauncher({ workspace, dependencies = {} }) {
   origin = `http://${supportedOrigin}:${server.address().port}`;
   touch();
   server.once('close', () => clearTimeout(idleTimer));
-  return { url: `${origin}/`, close: () => new Promise((resolve) => server.close(resolve)) };
+  const stopKeepAlive = () => keepAlive.stop();
+  return { url: `${origin}/`, stopKeepAlive, close: async () => {
+    await stopKeepAlive();
+    await new Promise((resolve) => server.close(resolve));
+  } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -735,6 +792,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else {
     try {
       await run('powershell.exe', ['-NoProfile', '-STA', '-File', path.join(skill, 'scripts', 'desktop.ps1'), '-Url', app.url, '-Workspace', workspace], { timeout: 0 });
+      await app.stopKeepAlive();
     } catch {
       try {
         await windows('open', app.url);

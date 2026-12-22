@@ -55,6 +55,13 @@
             <button id="download-report" class="secondary" type="button">下載報告</button>
             <button id="open-codex" class="secondary" type="button" hidden>在 VS Code 開啟原對話</button>
           </div>
+          <div id="keep-alive-panel" class="keep-alive" hidden>
+            <div>
+              <h3>GPT 原對話續留</h3>
+              <p id="keep-alive-status" role="status"></p>
+            </div>
+            <button id="keep-alive-toggle" class="secondary" type="button">開始續留</button>
+          </div>
         </div>
         <div id="review-animation" class="review-animation" aria-hidden="true" hidden>
           <div class="owl-orbit"></div>
@@ -124,6 +131,15 @@
           <div class="model-catalog">
             <p id="catalog-status" aria-live="polite"></p>
             <button id="refresh-models" class="text-button" type="button">重新同步</button>
+          </div>
+          <div id="keep-alive-settings" class="keep-alive" aria-describedby="keep-alive-help">
+            <div>
+              <label class="keep-alive-choice"><input id="keep-alive-enabled" type="checkbox">審查完成後自動續留 GPT 原對話</label>
+              <p id="keep-alive-help">最多續留 30 分鐘。發送仍會使用 GPT 用量，實際快取由服務端管理。</p>
+            </div>
+            <div class="model-field"><label for="keep-alive-interval">發送間隔</label><select id="keep-alive-interval">
+              <option value="4">每 4 分鐘</option><option value="9">每 9 分鐘</option><option value="24">每 24 分鐘</option>
+            </select></div>
           </div>
           <div id="deepseek-controls" class="deepseek-controls" hidden>
             <button id="deepseek-key" class="secondary" type="button">輸入 API 金鑰</button>
