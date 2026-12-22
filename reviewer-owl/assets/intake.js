@@ -16,6 +16,7 @@ const activeStages = new Set(['checking', 'running', 'stopping']);
 const pathDialog = document.querySelector('#path-dialog');
 const pathInput = document.querySelector('#path-input');
 const noticeDialog = document.querySelector('#notice-dialog');
+const claudeWarning = document.querySelector('#claude-warning');
 const modelSelect = document.querySelector('#model-select');
 const effortSelect = document.querySelector('#effort-select');
 const customModel = document.querySelector('#custom-model');
@@ -40,7 +41,7 @@ const privacyResults = document.querySelector('#privacy-results');
 const transferSummary = document.querySelector('#transfer-summary');
 const files = { targets: [], references: [] };
 const tuning = { codex: { model: '', effort: '' }, claude: { model: '', effort: '' }, deepseek: { model: '', effort: '' } };
-const engineLabels = { codex: 'Codex', claude: 'Claude Code', deepseek: 'DeepSeek API' };
+const engineLabels = { codex: 'GPT (codex)', claude: 'Claude (Claude Code)', deepseek: 'DeepSeek API' };
 const effortLevels = { codex: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], claude: ['low', 'medium', 'high', 'xhigh', 'max'], deepseek: ['none', 'low', 'high', 'max'] };
 const effortNames = { none: '關閉', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max', ultra: 'Ultra' };
 const deepseekDefault = { model: 'deepseek-flash', label: 'DeepSeek Flash', isDefault: true, defaultEffort: 'none', efforts: effortLevels.deepseek };
@@ -437,7 +438,7 @@ function switchEngine() {
   const deepseek = settingsEngine === 'deepseek';
   deepseekControls.hidden = !deepseek;
   document.querySelector('#engine-note').textContent = deepseek
-    ? '本機逐頁比對可讀文字 PDF 的 Tag 與壓力欄位。DeepSeek 收到的是比對欄位和來源代號。'
+    ? '只檢查有文字的 PDF 壓力欄位。文件內的查核留在本機，跨文件差異只傳匿名比對結果。'
     : '使用所選工具在 VS Code 的登入。';
   showCatalogStatus();
   if (!catalog[settingsEngine]) void syncModels();
@@ -447,7 +448,22 @@ function saveTuning() {
   tuning[settingsEngine] = { model: selectedModel(), effort: effortSelect.value };
 }
 
-for (const radio of form.elements.engine) radio.addEventListener('change', switchEngine);
+for (const radio of form.elements.engine) radio.addEventListener('change', () => {
+  if (radio.value !== 'claude') {
+    switchEngine();
+    return;
+  }
+  form.elements.engine.value = settingsEngine;
+  claudeWarning.returnValue = '';
+  claudeWarning.showModal();
+});
+claudeWarning.addEventListener('close', () => {
+  if (claudeWarning.returnValue) {
+    form.elements.engine.value = claudeWarning.returnValue;
+    switchEngine();
+  }
+  form.querySelector('input[name="engine"]:checked').focus();
+});
 refreshModels.addEventListener('click', syncModels);
 modelSelect.addEventListener('change', () => { refreshEffortOptions(); saveTuning(); });
 effortSelect.addEventListener('change', saveTuning);

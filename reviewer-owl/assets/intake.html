@@ -110,8 +110,8 @@
           <fieldset class="engine" aria-describedby="engine-note">
             <legend><svg aria-hidden="true"><use href="#icon-monitor"/></svg>分析工具</legend>
             <div class="engine-options">
-              <label><input type="radio" name="engine" value="codex" checked>Codex</label>
-              <label><input type="radio" name="engine" value="claude">Claude Code</label>
+              <label><input type="radio" name="engine" value="codex" checked>GPT (codex)</label>
+              <label><input type="radio" name="engine" value="claude">Claude (Claude Code)</label>
               <label><input type="radio" name="engine" value="deepseek">DeepSeek API</label>
             </div>
             <p id="engine-note">使用所選工具在 VS Code 的登入。</p>
@@ -203,6 +203,16 @@
   <dialog id="notice-dialog" aria-labelledby="notice-title" aria-describedby="notice-detail">
     <div class="notice-message" role="alert"><h2 id="notice-title"></h2><p id="notice-detail"></p></div>
     <div class="dialog-actions"><button class="primary" type="button" data-close="notice-dialog" autofocus>知道了</button></div>
+  </dialog>
+  <dialog id="claude-warning" aria-labelledby="claude-warning-title" aria-describedby="claude-warning-detail">
+    <form method="dialog">
+      <h2 id="claude-warning-title">Claude OAuth 登入提醒</h2>
+      <p id="claude-warning-detail">Reviewer Owl 會使用 Claude Code 的 OAuth 登入。若使用方式不符合 Anthropic 的規定，帳號可能被限制或停用。請斟酌使用，建議選 GPT (codex)。</p>
+      <div class="dialog-actions">
+        <button class="secondary" value="claude">繼續使用 Claude</button>
+        <button class="primary" value="codex" autofocus>改用 GPT (codex)</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="key-dialog" aria-labelledby="key-title">
     <form id="key-form" autocomplete="off">

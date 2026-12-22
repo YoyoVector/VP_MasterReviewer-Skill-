@@ -21,11 +21,11 @@ ASSET = Path(__file__).resolve().parents[1] / 'assets' / 'report.html'
 LOGO = ASSET.with_name('logo.png')
 CLASSIFICATIONS = {'non-compliance', 'clarification-required', 'internal-note', 'no-issue'}
 VENDOR_ACTION = {'non-compliance', 'clarification-required'}
-TRACKS = {'main': '主線 · 受審文件', 'reference': '支線 · 參考文件'}
-TRACK_LABELS = {'main': '主線', 'reference': '支線'}
+TRACKS = {'main': '比對問題', 'target': '受審文件本身的問題', 'reference': '參考文件本身的問題'}
 TRACK_DEFINITIONS = {
-    'main': '受審文件與參考資料比對後，發現的受審文件問題或待確認事項。',
-    'reference': '比對時發現參考文件本身有問題或需要追蹤的事項。',
+    'main': '受審文件與參考資料或指定要求對不上。',
+    'target': '受審文件本身有缺項、寫錯或前後矛盾。',
+    'reference': '參考文件本身有缺項、寫錯，或參考資料彼此矛盾。',
 }
 SOURCE_ROLES = {'target': '受審文件', 'reference': '參考文件'}
 HIGHLIGHT_COLOR = '#c62828'
@@ -448,7 +448,8 @@ def comment_reference_files(issue, sources, aliases):
             raise ValueError('Each comment_references entry must be a known source ID.')
         paths = [sources[key][0] for key in ids]
     else:
-        paths = [aliases[token] for token in source_tokens(required(issue, 'reference_location'), aliases)[1::2]]
+        location = required(issue, 'reference_location') if 'reference_location' in issue else ''
+        paths = [aliases[token] for token in source_tokens(location, aliases)[1::2]]
         paths.extend(sources[shot['source']][0] for shot in issue.get('evidence', []) if shot.get('source') in sources)
     return list(dict.fromkeys(path.name for path in paths))
 
@@ -556,8 +557,8 @@ def finding_connections(issues, tracks):
     connections = {key: [] for key in issues}
     for key, issue in issues.items():
         for related in identifier_list(issue.get('related_findings', []), 'related_findings'):
-            if tracks[key] != 'main' or tracks.get(related) != 'reference':
-                raise ValueError(f'{key}: related_findings must link a main finding to a reference finding.')
+            if tracks[key] != 'main' or tracks.get(related) not in {'target', 'reference'}:
+                raise ValueError(f'{key}: related_findings must link a comparison finding to a document finding.')
             connections[key].append((related, required(issues[related], 'title')))
             connections[related].append((key, required(issue, 'title')))
     return connections
@@ -593,7 +594,7 @@ def render_navigation(groups):
                          f'<summary class="nav-track-label">AI 已檢查／無需處理（{len(cleared)}）</summary>'
                          f'<ol>{"".join(cleared)}</ol></details>')
     return cleared_group + '\n'.join(
-        f'<div class="nav-track" data-track="{track}"><p class="nav-track-label" title="{escape(TRACK_DEFINITIONS[track])}">{TRACK_LABELS[track]}</p>'
+        f'<div class="nav-track" data-track="{track}"><p class="nav-track-label" title="{escape(TRACK_DEFINITIONS[track])}">{TRACKS[track]}</p>'
         f'<ol>{"".join(groups[track])}</ol></div>'
         for track in TRACKS if groups[track]
     )
@@ -604,34 +605,35 @@ def render_finding(issue, classification, aliases):
     if not isinstance(finding, dict):
         return f'<p class="finding">{source_text(required(issue, "finding"), aliases)}</p>'
 
-    confirmed = ''
-    if 'confirmed' in finding:
-        text = source_text(required(finding, 'confirmed'), aliases)
-        confirmed = f'<p class="finding-line finding-confirmed"><strong>已核對</strong><span>{text}</span></p>'
     if classification in VENDOR_ACTION:
-        kind, label = 'finding-issue', '待處理'
+        kind, label = 'finding-issue', '問題'
     elif classification == 'no-issue':
-        kind, label = 'finding-confirmed', '已釐清'
+        kind, label = 'finding-confirmed', '結果'
     else:
         kind = 'finding-neutral'
         label = '內部紀錄' if classification == 'internal-note' else '待分類'
-    conclusion = source_text(required(finding, 'issue'), aliases)
-    return f'''<div class="finding finding-lines">
-        {confirmed}
-        <p class="finding-line {kind}"><strong>{label}</strong><span>{conclusion}</span></p>
-      </div>'''
+    lines = [('issue', kind, label), ('impact', 'finding-neutral', '影響'),
+             ('next_step', 'finding-neutral', '下一步'), ('confirmed', 'finding-confirmed', '已核對')]
+    body = ''.join(
+        f'<p class="finding-line {style}"><strong>{heading}</strong><span>{source_text(required(finding, field), aliases)}</span></p>'
+        for field, style, heading in lines if field == 'issue' or field in finding
+    )
+    return f'<div class="finding finding-lines">{body}</div>'
 
 
 def issue_card(index, issue, shots, label, items, issue_types, classification, *, track, related, aliases, destination=None, annotation='', reference_files=()):
     result = {key: escape(required(issue, key)) for key in ('id', 'title')}
     target = source_text(required(issue, 'target_location'), aliases)
-    reference = source_text(required(issue, 'reference_location'), aliases)
+    locations = ''
+    if track == 'main' or 'reference_location' in issue:
+        location_label = '比對依據' if track == 'main' else '其他位置或依據'
+        reference = source_text(required(issue, 'reference_location'), aliases)
+        locations = f'<dt>{location_label}</dt><dd>{reference}</dd>'
     finding = render_finding(issue, classification, aliases)
     related_block = ''
     if related:
-        heading = '相關支線' if track == 'main' else '對應主線'
         links = ''.join(f'<li><a href="#{key}">{escape(title)}</a></li>' for key, title in related)
-        related_block = f'<div class="related-findings"><strong>{heading}</strong><ul>{links}</ul></div>'
+        related_block = f'<div class="related-findings"><strong>相關問題</strong><ul>{links}</ul></div>'
     actionable = classification in VENDOR_ACTION
     comment_block = ''
     if actionable:
@@ -667,11 +669,11 @@ def issue_card(index, issue, shots, label, items, issue_types, classification, *
     evidence = f'<div class="evidence" aria-label="文件證據截圖">{shots}</div>' if shots else ''
     if issue.get('evidence_limit'):
         evidence += f'<p class="evidence-limit">證據限制 · {escape(required(issue, "evidence_limit"))}</p>'
-    reviewed_label = '受審文件' if track == 'main' else '參考文件'
+    reviewed_label = '參考文件' if track == 'reference' else '受審文件'
     return f'''<article class="issue" id="{result['id']}" data-number="{index:02d}" data-types="{types}" data-classification="{classification}" data-track="{track}">
       <header class="issue-heading">
         <span class="num">{index:02d}</span>
-        <span class="route-pill" title="{escape(TRACK_DEFINITIONS[track])}">{TRACK_LABELS[track]}</span>
+        <span class="route-pill" title="{escape(TRACK_DEFINITIONS[track])}">{TRACKS[track]}</span>
         <h2>{result['title']}</h2>
         <label class="check"><input type="checkbox" class="review-check" aria-label="已確認：{result['title']}">已確認</label>
       </header>
@@ -693,7 +695,7 @@ def issue_card(index, issue, shots, label, items, issue_types, classification, *
         <summary>文件位置與證據</summary>
         <dl class="locations">
           <dt>{reviewed_label}</dt><dd>{target}</dd>
-          <dt>比對依據</dt><dd>{reference}</dd>
+          {locations}
         </dl>
         {evidence}
       </details>
@@ -802,6 +804,7 @@ def render(args):
         cleared=render_cleared(cleared),
         types=escape(json.dumps(sorted(set(item_types.values())), ensure_ascii=False)),
         main_definition=escape(TRACK_DEFINITIONS['main']),
+        target_definition=escape(TRACK_DEFINITIONS['target']),
         reference_definition=escape(TRACK_DEFINITIONS['reference']),
         crest=report_crest(),
         hide_sidebar='' if any(nav.values()) else 'hidden',

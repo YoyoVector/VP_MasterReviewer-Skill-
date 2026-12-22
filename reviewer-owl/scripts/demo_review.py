@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 
-from deepseek_scan import compare, read_inputs
+from deepseek_scan import check_documents, compare, read_inputs
 
 
 DOCUMENTS = (
@@ -20,6 +20,8 @@ DOCUMENTS = (
         ('DEMO-PSV-102', 'Set pressure', '12.00 bar-g'),
         ('DEMO-PCV-201', 'Operating pressure', '6.00 bar-g'),
         ('DEMO-PCV-202', 'Operating pressure', '7.00 bar-g'),
+        ('DEMO-PSV-103', 'Set pressure', '8.00 bar-g'),
+        ('DEMO-PSV-103', 'Set pressure', '9.00 bar-g'),
     )),
     ('reference', 'DEMO-02-project-datasheet.pdf', 'Project Datasheet', (
         ('DEMO-PSV-101', 'Set pressure', '10.00 bar-g'),
@@ -31,6 +33,7 @@ DOCUMENTS = (
         ('DEMO-PCV-201', 'Operating pressure', '6.00 bar-g'),
         ('DEMO-PCV-202', 'Operating pressure', '6.50 bar-g'),
         ('DEMO-PCV-203', 'Operating pressure', '5.00 bar-g'),
+        ('DEMO-PCV-203', 'Operating pressure', '5.50 bar-g'),
     )),
 )
 PAGE_SIZE = (612, 792)
@@ -114,7 +117,9 @@ def run_demo(directory):
         'readable': readable,
         'pages': pages,
         'comparisons': compare(fields['target'], references.values()),
+        'document_checks': {role: check_documents(rows) for role, rows in fields.items()},
         'reference_checks': reference_checks,
+        'vendor_appendix_page': len(DOCUMENTS[2][3]) + 1,
     }
 
 

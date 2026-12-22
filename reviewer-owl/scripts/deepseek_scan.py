@@ -1,7 +1,8 @@
-"""Read selected PDF text locally and compare like pressure fields by tag."""
+"""Read PDF text locally and check like pressure fields within and across documents."""
 
 import json
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 import re
 import sys
@@ -106,6 +107,12 @@ def read_inputs(request):
     return sources, by_role, readable, pages
 
 
+def pressure_delta(first, second):
+    delta = Decimal(first['bar']) - Decimal(second['bar'])
+    rounding = max(Decimal(first['resolution']), Decimal(second['resolution'])) / 2 if first['unit'] != second['unit'] else 0
+    return delta, abs(delta) > rounding
+
+
 def compare(targets, references):
     by_key = {}
     for ref in references:
@@ -118,11 +125,31 @@ def compare(targets, references):
             if identity in seen:
                 continue
             seen.add(identity)
-            delta = Decimal(target['bar']) - Decimal(ref['bar'])
-            rounding = max(Decimal(target['resolution']), Decimal(ref['resolution'])) / 2 if target['unit'] != ref['unit'] else 0
+            delta, different = pressure_delta(target, ref)
             output.append({'id': f'C{len(output) + 1}', 'target': target, 'reference': ref,
-                           'different': abs(delta) > rounding, 'direction': 'higher' if delta > 0 else 'lower'})
+                           'different': different, 'direction': 'higher' if delta > 0 else 'lower'})
     return output
+
+
+def check_documents(rows):
+    groups = {}
+    for row in rows:
+        if row['basis']:
+            key = (row['source'], row['tag'], row['field'], row['basis'])
+            group = groups.setdefault(key, {'count': 0, 'values': {}})
+            group['count'] += 1
+            group['values'].setdefault((row['unit'], Decimal(row['bar'])), row)
+
+    checked_tags, differences = set(), []
+    for group in groups.values():
+        if group['count'] < 2:
+            continue
+        rows = list(group['values'].values())
+        checked_tags.add(rows[0]['tag'])
+        for first, second in combinations(rows, 2):
+            if pressure_delta(first, second)[1]:
+                differences.append({'first': first, 'second': second})
+    return {'checked_tags': sorted(checked_tags), 'differences': differences}
 
 
 if __name__ == '__main__':
@@ -130,6 +157,8 @@ if __name__ == '__main__':
         request = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
         sources, fields, readable, pages = read_inputs(request)
         result = {'sources': sources, 'readable': readable, 'pages': pages,
+                  'field_counts': {role: len(rows) for role, rows in fields.items()},
+                  'document_checks': {role: check_documents(rows) for role, rows in fields.items()},
                   'comparisons': compare(fields['target'], fields['reference'])}
         Path(sys.argv[2]).write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
     except (OSError, ValueError, pdfium.PdfiumError) as error:

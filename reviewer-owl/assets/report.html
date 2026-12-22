@@ -38,11 +38,11 @@
   .report-crest-spark { position:absolute; top:22%; right:5%; width:.8rem; aspect-ratio:1; background:#b78b39; clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%); }
   .doc-no { display:block; margin-bottom:.5rem; color:var(--accent-dark); font:600 .86rem/1.4 Consolas, monospace; overflow-wrap:anywhere; }
   h1 { font-size:clamp(1.85rem,4vw,3.1rem); letter-spacing:-.035em; line-height:1.15; }
-  .verdict { margin-top:1rem; max-width:54rem; color:var(--muted); }
+  .verdict { margin-top:1rem; max-width:54rem; color:var(--muted); white-space:pre-line; }
   .verdict strong { color:var(--ink); }
   .layout { display:grid; grid-template-columns:245px minmax(0,1fr); gap:2rem; padding:1.7rem 0 3rem; }
   .sidebar { align-self:start; position:sticky; top:1.2rem; max-height:calc(100dvh - 2.4rem); overflow:auto; padding:.2rem .3rem .5rem; scrollbar-width:thin; }
-  .route-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; }
+  .route-controls { display:grid; grid-template-columns:1fr; gap:.3rem; }
   .view-button { display:flex; align-items:center; justify-content:space-between; gap:.2rem; border:1px solid var(--line); border-radius:.42rem; padding:.45rem .5rem; min-height:2.35rem; color:var(--ink); background:var(--paper); cursor:pointer; font:inherit; font-size:.86rem; white-space:nowrap; }
   .view-button .view-count { color:var(--muted); font-variant-numeric:tabular-nums; }
   .view-button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent-dark); background:var(--tint); font-weight:650; }
@@ -259,10 +259,11 @@
 <div class="frame layout $layout">
   <nav class="sidebar" aria-label="發現索引" $hide_sidebar>
     <p class="progress" id="review-progress" role="status"></p>
-    <div class="route-controls" role="group" aria-label="審查路線">
+    <div class="route-controls" role="group" aria-label="按問題來源篩選">
       <button class="view-button" type="button" data-review-view="all" aria-pressed="true">全部 <span class="view-count"></span></button>
-      <button class="view-button" type="button" data-review-view="main" aria-pressed="false" title="$main_definition">主線 <span class="view-count"></span></button>
-      <button class="view-button" type="button" data-review-view="reference" aria-pressed="false" title="$reference_definition">支線 <span class="view-count"></span></button>
+      <button class="view-button" type="button" data-review-view="main" aria-pressed="false" title="$main_definition">比對問題 <span class="view-count"></span></button>
+      <button class="view-button" type="button" data-review-view="target" aria-pressed="false" title="$target_definition">受審文件本身的問題 <span class="view-count"></span></button>
+      <button class="view-button" type="button" data-review-view="reference" aria-pressed="false" title="$reference_definition">參考文件本身的問題 <span class="view-count"></span></button>
     </div>
     <a class="coverage-jump" href="#cleared-review" hidden>AI 已檢查／無需處理 <span class="view-count"></span></a>
     <details class="issue-index" open>
@@ -272,12 +273,16 @@
     <details class="bulk-copy">
       <summary>批次複製</summary>
       <div class="copy-all-actions" data-track="main">
-        <button class="copy copy-all" type="button" data-copy="all" data-lang="en">複製主線全部英文</button>
-        <button class="copy copy-all" type="button" data-copy="all" data-lang="zh-Hant">複製主線全部中文</button>
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="en">複製比對問題（英文）</button>
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="zh-Hant">複製比對問題（中文）</button>
+      </div>
+      <div class="copy-all-actions" data-track="target">
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="en">複製受審文件問題（英文）</button>
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="zh-Hant">複製受審文件問題（中文）</button>
       </div>
       <div class="copy-all-actions" data-track="reference">
-        <button class="copy copy-all" type="button" data-copy="all" data-lang="en">複製支線全部英文</button>
-        <button class="copy copy-all" type="button" data-copy="all" data-lang="zh-Hant">複製支線全部中文</button>
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="en">複製參考文件問題（英文）</button>
+        <button class="copy copy-all" type="button" data-copy="all" data-lang="zh-Hant">複製參考文件問題（中文）</button>
       </div>
     </details>
     <p id="copy-status" role="status" aria-live="polite"></p>

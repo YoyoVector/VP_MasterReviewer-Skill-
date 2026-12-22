@@ -31,7 +31,7 @@ python scripts/review.py crop target.pdf 8 excerpt.png --region 0.10,0.22,0.90,0
 {
   "title": "設備試驗報告審查",
   "document": "TEST-REPORT · Rev. 2",
-  "summary": "受審文件共 3 個 Tag。PSV-01 依 DS 核對設定壓力，發現 1 項差異。PCV-01 依 CC 確認試驗紀錄含日期與序號。PSV-02 僅盤點。",
+  "summary": "受審文件共 3 個 Tag。PSV-01 的設定壓力和資料表不一致。受審文件的 PCV-01 有日期和序號。參考文件已檢查版次與設定壓力欄，本次沒有發現文件自身的問題。PSV-02 目前只列入清單。",
   "identifier_label": "設備 Tag",
   "item_types": {"PSV-01": "PSV", "PSV-02": "PSV", "PCV-01": "PCV"},
   "sources": [
@@ -53,11 +53,12 @@ python scripts/review.py crop target.pdf 8 excerpt.png --region 0.10,0.22,0.90,0
       "target_location": "CC p. 8，Set Pressure",
       "reference_location": "DS p. 3，Set Pressure",
       "finding": {
-        "confirmed": "CC 與 DS 的設定壓力欄均使用 bar-g。",
-        "issue": "CC 列 10 bar-g，DS 列 9 bar-g。請核對核准設定值。"
+        "issue": "試驗報告第 8 頁寫 10 bar-g，資料表第 3 頁寫 9 bar-g。",
+        "impact": "目前無法確認試驗是否用核准的設定值。",
+        "next_step": "請廠商確認這台閥應用哪個值，並修正相關頁面。"
       },
       "comment": "Your test report (p. 8) lists 10 bar-g for PSV-01, while the datasheet (p. 3) lists 9 bar-g. Confirm which set pressure applies and correct the affected pages.",
-      "comment_zh": "你們的試驗報告第 8 頁寫 PSV-01 的設定壓力為 10 bar-g，資料表第 3 頁寫 9 bar-g。請確認這台閥應採哪個設定值，並修正受影響的頁面。",
+      "comment_zh": "試驗報告第 8 頁寫 PSV-01 的設定壓力是 10 bar-g，資料表第 3 頁寫 9 bar-g。請確認這台閥應用哪個值，並修正相關頁面。",
       "comment_references": ["DS"],
       "comment_placement": {"source": "CC", "page": 8},
       "lesson": "先確認兩份文件的壓力欄位與單位，再比較數值。",
@@ -76,8 +77,9 @@ CC 第 8 頁的兩段 `regions` 分別擷取頁首 Tag 和設定壓力列，產�
 - `identifier_label` 為報告盤點使用的識別欄位名稱，例如設備 Tag、管線號或零件號。各來源的 `items` 要列出該文件中的全部識別碼，含未受影響項目。總數去重，受影響數是來源清單與全報告受影響清單的交集。同一識別碼可在不同文件各計一次。完整且沒有適用項目時填 `[]`。僅能盤點部分時填已知清單和 `"inventory_complete": false`，兩項數字會顯示為下限。省略 `items` 時顯示「待確認」。
 - `item_types` 以正式識別碼對應設備類型，`scope` 可另填顯示用的範圍說明。各發現的 `affected_items` 至少列一筆完整識別碼。文件層級的發現可設定 `"identifier_label": "文件編號"` 並填文件編號。總覽的逐文件受影響數只計需要正式 comment 且符合預設識別欄位的發現。
 - `review_coverage` 每筆填實際核對的目標 `item` 和使用過的 `references`。`references` 列出對照來源 ID，單靠受審文件完成核對時填 `[]`。只盤點的 Tag 保留在 `sources[].items`，由總覽列為未記錄逐項核對。一個 Tag 對照多份文件時，各來源明細皆會列出該 Tag，總覽去重。
-- 每項填寫 `title`、`classification`、`target_location`、`reference_location`、`finding`。分類值為 `non-compliance`、`clarification-required`、`internal-note` 或 `no-issue`。`finding.issue` 寫該分類的結論及依據。`finding.confirmed` 可選填，寫已核對的相符資訊或文件明確記載的內容。舊的字串型 `finding` 維持一般文字顯示。舊資料缺分類時，可預覽為「待分類」。
-- `track` 預設 `main`，受審文件和參考文件的差異歸主線。`reference` 表示參考文件自身的支線發現。主線可在 `related_findings` 列支線 ID，報告會建立雙向連結。
+- 每項填寫 `title`、`classification`、`track`、`target_location`、`finding`。分類值為 `non-compliance`、`clarification-required`、`internal-note` 或 `no-issue`。`target_location` 填主要問題在受審或參考文件的頁碼及欄位。`main` 必填 `reference_location`，放參考依據或指定條件。`target` 和 `reference` 可用 `reference_location` 補上另一處位置或依據，同一處證據時可省略。
+- `track` 的 `main` 代表比對問題，`target` 代表受審文件本身的問題，`reference` 代表參考文件本身的問題。三種來源都可記錄查核後的 `no-issue`。比對問題可在 `related_findings` 列出相關文件問題的 ID，報告會建立雙向連結。舊資料省略 `track` 時沿用 `main`。
+- `finding.issue` 用短句說哪個 Tag、頁碼或欄位出了什麼問題。數值差異列出實際值和單位。可選填 `finding.impact` 說明卡在哪個判定、`finding.next_step` 交代誰要確認或補什麼、`finding.confirmed` 補充必要的已核對資訊。舊的字串型 `finding` 維持一般文字顯示。舊資料缺分類時，可預覽為「待分類」。
 - `non-compliance` 與 `clarification-required` 填英文 `comment`、繁體中文 `comment_zh` 與 `comment_placement`，其他分類只填發現與依據。舊資料省略 `comment_zh` 仍可渲染。任一語言若省略部分識別碼，工具會在該則末尾附上完整清單。
 - `comment_references` 列出該則意見實際引用的來源 ID，產生器會把尚未列出的完整檔名附在兩種語言的意見內。意見只依使用者提供的條件或單一文件內部缺項判定時，按實際內容說明問題。沒有文件引用可填 `[]`。舊資料省略此欄時，從 `reference_location` 的已知代號及證據來源擷取。正文用「問題、有用到的依據、希望廠商怎麼處理」檢查可讀性，順序依個案調整。
 - `comment_placement.source` 填建議貼文文件 ID，PDF 用 `page` 指定一頁的實際檔案頁序；其他格式填可定位的 `location`，例如頁碼或工作表及儲存格。多 Tag 共用一則時，選最早相關頁，另填 `"general_for": "7 LESER PSV tags"`。工具會把 `[general comment for 7 LESER PSV tags]` 加到兩種語言的正文和複製文字開頭。
@@ -85,5 +87,5 @@ CC 第 8 頁的兩段 `regions` 分別擷取頁首 Tag 和設定壓力列，產�
 - PDF 證據需有 `source`、`page`、`caption`、`regions`。caption 或截圖需可對到相應 Tag。可用多個裁切區塊並排比較來源，或拼接同一頁相距較遠的 Tag、欄名、值和單位。`wide: true` 適合欄位多的表格。`highlights` 填原始頁面的比例座標，由產生器畫 `#C62828`、3 像素線寬的紅色圓角框。正式發現需要可見紅框，每個紅框須完整落在至少一個裁切區內。無法取得足夠證據時填 `evidence_limit`，簡述查核過的範圍和限制。
 - 已在本機裁切的未標註證據可用 `{"source":"DS","location":"Sheet 1!B15:F15","image":"excerpt.png","caption":"工作表規格值"}`。`highlights` 此時改用該圖片的比例座標，繪製相同樣式。附 `page` 時會連到該 PDF 頁面。
 - `render` 會把局部圖嵌入單檔 HTML。證據下方的連結仍指向原件的本機路徑。將 HTML 移到其他電腦後，嵌圖可離線使用，原件連結須能在該電腦解析。
-- 左欄可切換主線、支線，並由索引跳到每項發現。主線和支線可整組收合。點「AI 已檢查／無需處理」會同時展開內容和左側索引。各則語言切換和複製在同一區塊。批次複製依語言複製指定路線的全部正式廠商 comments。舊輸入的待分類 comment 保留為草稿。
+- 左欄可篩選比對問題、受審文件本身的問題或參考文件本身的問題，並由索引跳到各項發現。各組可收合。點「AI 已檢查／無需處理」會同時展開內容和左側索引。批次複製可依問題來源與語言複製正式廠商意見。舊輸入的待分類 comment 保留為草稿。
 - 點總覽的數字可查看該文件的識別碼明細。點文件代號或證據頁碼可查看完整檔名並開啟原件。勾選會即時儲存，個人 comment 要按「儲存」。同一瀏覽器重開同一路徑可繼續審查。沿用的發現 `id` 應保持穩定。
