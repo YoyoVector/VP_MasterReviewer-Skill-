@@ -137,9 +137,7 @@
               <label class="keep-alive-choice"><input id="keep-alive-enabled" type="checkbox">審查完成後自動續留 GPT 原對話</label>
               <p id="keep-alive-help">每輪最多續留 30 分鐘。Codex 未公布固定的快取期限。發送仍會使用 GPT 用量。</p>
             </div>
-            <div class="model-field"><label for="keep-alive-interval">發送間隔</label><select id="keep-alive-interval">
-              <option value="4">每 4 分鐘</option><option value="9">每 9 分鐘</option><option value="24">每 24 分鐘</option>
-            </select></div>
+            <div class="model-field"><label for="keep-alive-interval">發送間隔</label><select id="keep-alive-interval">__OWL_KEEP_ALIVE_INTERVALS__</select></div>
           </div>
           <div id="deepseek-controls" class="deepseek-controls" hidden>
             <button id="deepseek-key" class="secondary" type="button">輸入 API 金鑰</button>

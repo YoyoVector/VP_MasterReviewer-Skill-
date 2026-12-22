@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { demoReport } from './demo-report.mjs';
 import { loadModelCatalog } from './model-catalog.mjs';
 import { checkDeepSeekKey, deepseekReport, listDeepSeekModels, reviewPressureDifferences } from './deepseek.mjs';
-import { createKeepAlive, keepAliveIntervals, keepAlivePrompt } from './codex-keep-alive.mjs';
+import { createKeepAlive, defaultKeepAliveInterval, keepAliveIntervals, keepAlivePrompt } from './codex-keep-alive.mjs';
 
 const runFile = promisify(execFile);
 const skill = fileURLToPath(new URL('../', import.meta.url));
@@ -489,7 +489,10 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     contactTimeoutMs: dependencies.keepAliveContactTimeoutMs,
     onChange: () => { state = { ...state, version: state.version + 1 }; },
   });
-  const page = (await readFile(path.join(skill, 'assets', 'intake.html'), 'utf8')).replace('__OWL_SESSION__', session);
+  const intervalOptions = keepAliveIntervals.map(minutes =>
+    `<option value="${minutes}"${minutes === defaultKeepAliveInterval ? ' selected' : ''}>每 ${minutes} 分鐘</option>`).join('');
+  const page = (await readFile(path.join(skill, 'assets', 'intake.html'), 'utf8'))
+    .replace('__OWL_SESSION__', session).replace('__OWL_KEEP_ALIVE_INTERVALS__', intervalOptions);
 
   function touch() {
     clearTimeout(idleTimer);
@@ -705,7 +708,7 @@ export async function createLauncher({ workspace, dependencies = {} }) {
     if (!Object.hasOwn(engines, engine)) throw new Issue('請選擇分析工具', '請選擇可用的分析工具。');
     const model = payload.model ?? '';
     const effort = payload.effort ?? '';
-    const keepAliveInterval = payload.keepAliveInterval ?? keepAliveIntervals[0];
+    const keepAliveInterval = payload.keepAliveInterval ?? defaultKeepAliveInterval;
     const levels = engine === 'codex' ? ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
       : engine === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['none', 'low', 'high', 'max'];
     if (typeof model !== 'string' || (model && !/^[\w][\w.:/[\]-]{0,99}$/u.test(model)) || typeof effort !== 'string' || (effort && !levels.includes(effort))) {

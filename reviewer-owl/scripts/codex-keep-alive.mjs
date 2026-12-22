@@ -1,4 +1,5 @@
-export const keepAliveIntervals = [4, 9, 24];
+export const defaultKeepAliveInterval = 20;
+export const keepAliveIntervals = [4, 9, defaultKeepAliveInterval, 24];
 export const keepAlivePrompt = '請稍等，我們正在檢查審查結果。這是 Reviewer Owl 的自動續留訊息。請只回覆「好，我等你。」不要使用工具、讀取檔案或繼續審查。';
 
 export function createKeepAlive({ send, onChange, minuteMs = 60000, contactTimeoutMs = 90000 }) {
