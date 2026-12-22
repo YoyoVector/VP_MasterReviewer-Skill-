@@ -106,6 +106,13 @@
   .affected strong { color:var(--muted); margin-right:.2rem; }
   .reference-code { color:var(--accent-dark); background:var(--tint); border:1px solid #efd1bc; padding:.12rem .45rem; border-radius:.3rem; overflow-wrap:anywhere; }
   .overview { padding:1rem 1.2rem; margin:0 0 1rem; background:var(--paper); border:1px solid var(--line); border-radius:.55rem; }
+  .comment-sources p { margin:.25rem 0; font-size:.88rem; color:var(--muted); }
+  .comment-sources p:empty { display:none; }
+  .comment-sources ul { padding:0; margin:.6rem 0 0; list-style:none; }
+  .comment-sources li { display:grid; grid-template-columns:1fr minmax(12rem,.65fr); align-items:center; gap:.4rem 1rem; padding:.45rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+  .comment-sources label { display:grid; gap:.15rem; font-size:.84rem; }
+  .comment-sources input { width:100%; min-width:0; padding:.35rem .5rem; border:1px solid #c8c6c0; border-radius:.35rem; background:var(--paper); color:var(--ink); font:inherit; }
+  @media (max-width:560px) { .comment-sources li { grid-template-columns:1fr; } }
   .overview-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem .8rem; }
   .matrix-trigger { border:1px solid #e7b99a; border-radius:.4rem; padding:.35rem .68rem; background:var(--tint); color:var(--accent-dark); font:inherit; font-size:.87rem; font-weight:650; cursor:pointer; }
   .matrix-trigger:hover { border-color:var(--accent); }
@@ -154,7 +161,7 @@
   .comment-text { font-size:1rem; line-height:1.55; overflow-wrap:anywhere; white-space:pre-line; }
   .missing-comment { color:var(--muted); font-size:.9rem; }
   #comment-edit-dialog { width:min(720px, calc(100% - 2rem)); }
-  #comment-edit-context { margin-bottom:.45rem; color:var(--muted); font-size:.87rem; }
+  #comment-edit-context, #comment-edit-references { margin-bottom:.45rem; color:var(--muted); font-size:.87rem; overflow-wrap:anywhere; }
   #comment-edit-text { display:block; width:100%; padding:.65rem .75rem; border:1px solid var(--line); border-radius:.4rem; resize:vertical; color:var(--ink); font:inherit; line-height:1.5; }
   #comment-edit-error { color:#a91e28; font-size:.88rem; }
   .comment-edit-actions { display:flex; justify-content:flex-end; margin-top:.7rem; }
@@ -287,7 +294,7 @@
     </details>
     <p id="copy-status" role="status" aria-live="polite"></p>
   </nav>
-  <main aria-label="審查問題與廠商回覆">$overview
+  <main aria-label="審查問題與廠商回覆">$comment_source_names$overview
     <div class="annotation-bar" id="annotation-bar" hidden>
       <p id="annotation-summary" role="status">已同意 0 則 PDF 註解</p>
       <button class="copy" id="start-annotations" type="button" disabled>開始註解</button>
@@ -351,11 +358,13 @@
   <form class="dialog-head" method="dialog"><strong id="comment-edit-title">編輯審查意見</strong><button class="close">取消</button></form>
   <p id="comment-edit-context"></p>
   <form id="comment-edit-form">
-    <textarea id="comment-edit-text" rows="9" aria-label="審查意見文字" aria-describedby="comment-edit-context comment-edit-error" required autofocus></textarea>
+    <p id="comment-edit-references" hidden></p>
+    <textarea id="comment-edit-text" rows="9" aria-label="審查意見文字" aria-describedby="comment-edit-context comment-edit-references comment-edit-error" required autofocus></textarea>
     <p id="comment-edit-error" role="status"></p>
     <div class="comment-edit-actions"><button class="copy" type="submit">儲存修改</button></div>
   </form>
 </dialog>
+<script>$comment_names_script</script>
 <script>
   const viewer = document.querySelector('#viewer');
   const viewerImage = viewer.querySelector('img');
@@ -541,8 +550,10 @@
   const commentDialog = document.querySelector('#comment-edit-dialog');
   const commentEditor = document.querySelector('#comment-edit-text');
   const editorContext = document.querySelector('#comment-edit-context');
+  const editorReferences = document.querySelector('#comment-edit-references');
   const editorError = document.querySelector('#comment-edit-error');
   const commentStorageKey = node => storagePrefix + node.closest('.comment').id + ':text:' + node.lang;
+  const commentNames = createCommentNames(storagePrefix, () => localStorage);
   let activeComment;
 
   function updateBulkCopy() {
@@ -558,11 +569,12 @@
     try {
       const savedLanguage = localStorage.getItem(languageKey);
       if (Array.from(language.options).some(option => option.value === savedLanguage)) language.value = savedLanguage;
-      for (const node of comment.querySelectorAll('.comment-text')) {
-        const saved = localStorage.getItem(commentStorageKey(node));
-        if (saved !== null) node.textContent = saved;
-      }
     } catch { /* Generated text remains available if browser storage is disabled. */ }
+    for (const node of comment.querySelectorAll('.comment-text')) {
+      let body = node.dataset.template;
+      try { body = localStorage.getItem(commentStorageKey(node)) ?? body; } catch { /* Use the generated comment. */ }
+      commentNames.setBody(node, body);
+    }
     const updateLanguage = () => {
       const selected = commentFor(card, language.value);
       const exists = Boolean(selected.textContent.trim());
@@ -579,7 +591,9 @@
       activeComment = {text, updateLanguage};
       editorContext.textContent = card.querySelector('h2').textContent.trim() + ' · ' + language.selectedOptions[0].textContent;
       editorError.textContent = '';
-      commentEditor.value = text.textContent;
+      editorReferences.textContent = commentNames.hint(text);
+      editorReferences.hidden = !editorReferences.textContent;
+      commentEditor.value = commentNames.body(text);
       commentDialog.showModal();
     });
     updateLanguage();
@@ -594,9 +608,9 @@
       return;
     }
     const {text, updateLanguage} = activeComment;
-    text.textContent = value;
+    const body = commentNames.setBody(text, value);
     try {
-      localStorage.setItem(commentStorageKey(text), value);
+      localStorage.setItem(commentStorageKey(text), body);
       statusLabel.textContent = '已儲存審查意見。';
     } catch {
       statusLabel.textContent = '修改已套用在這次開啟的報告。瀏覽器無法保留至下次。';

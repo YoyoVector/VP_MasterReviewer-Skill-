@@ -39,7 +39,7 @@ description: Review local vendor prints (VPs), datasheets (DSs), calibration or 
 「給廠商的審查意見」適用於 Non-compliance 和 Clarification Required。用下列提問檢查內容是否清楚，順序和篇幅依個案調整。英文和繁體中文各自寫成可直接發出的短句。
 
 - **問題是什麼？** 寫明受影響的 Tag 或文件、差異或缺了什麼。數值差異寫出實際欄位、數值和單位。
-- **我們拿什麼比對？** 有用到參考文件、同份文件的其他頁面或使用者提供的條件時，說明實際依據和可定位的位置。引用文件的來源代號填入 `comment_references`，產生器會附上完整檔名。
+- **我們拿什麼比對？** 廠商會在 `comment_placement.source` 裡讀這則意見，用「本文件第 125 頁」或「On page 125 of this document」稱呼該文件。提到其他文件時，用 `[[R1]]` 等代號並在 `comment_references` 填入來源 ID。報告會套用頁首設定的簡稱與版次，預設顯示完整檔名。
 - **希望廠商怎麼處理？** 依問題請對方確認正確值、修正或補交具體紀錄。驗收由我方判斷，廠商可提供對應證據供我方審查。
 
 ## 問題來源與貼文位置

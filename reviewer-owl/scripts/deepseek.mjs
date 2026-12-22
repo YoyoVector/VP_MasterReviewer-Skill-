@@ -122,8 +122,8 @@ function documentPressureIssue({ first, second }, index, track) {
     evidence,
     ...(evidence.length < 2 && { evidence_limit: '已從 PDF 文字讀到兩筆資料，但至少有一筆無法在頁面上框出確切位置。' }),
     ...(isTarget && {
-      comment: `Your document lists two values for the ${first.field} of ${tag}: ${first.value} (p. ${first.page}) and ${second.value} (p. ${second.page}). Please confirm whether they apply to the same conditions. If so, confirm the correct value and update the document.`,
-      comment_zh: `你們的文件中，${issue}${action}`,
+      comment: `This document lists two values for the ${first.field} of ${tag}: ${first.value} (p. ${first.page}) and ${second.value} (p. ${second.page}). Please confirm whether they apply to the same conditions. If so, confirm the correct value and update the document.`,
+      comment_zh: `本文件中，${issue}${action}`,
       comment_references: [],
       comment_placement: { source: first.source, page: first.page },
     }),
@@ -144,8 +144,8 @@ export function pressureComparisonIssue({ id, target, reference, different }, ad
     evidence,
     ...(evidence.length < 2 && { evidence_limit: '已從 PDF 文字讀到欄位和頁碼，但至少有一處無法框出確切位置。' }),
     ...(different && {
-      comment: `Your report (p. ${target.page}) lists ${target.value} for the ${target.field} of ${target.tag}. The reference file (p. ${reference.page}) lists ${reference.value}. Please confirm the correct value and unit and update the affected records.`,
-      comment_zh: `你們的報告第 ${target.page} 頁寫 ${target.tag} 的${target.fieldName}是 ${target.value}，參考文件第 ${reference.page} 頁寫 ${reference.value}。請確認正確的數值和單位，並修正相關頁面。`,
+      comment: `Page ${target.page} of this document lists ${target.value} for the ${target.field} of ${target.tag}. [[${reference.source}]] (p. ${reference.page}) lists ${reference.value}. Please confirm the correct value and unit and update the affected records.`,
+      comment_zh: `本文件第 ${target.page} 頁寫 ${target.tag} 的${target.fieldName}是 ${target.value}，[[${reference.source}]] 第 ${reference.page} 頁寫 ${reference.value}。請確認正確的數值和單位，並修正相關頁面。`,
       comment_references: [reference.source],
       comment_placement: { source: target.source, page: target.page },
     }),

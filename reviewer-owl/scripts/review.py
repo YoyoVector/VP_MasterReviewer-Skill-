@@ -28,6 +28,7 @@ TRACK_DEFINITIONS = {
     'reference': '參考文件本身有缺項、寫錯，或參考資料彼此矛盾。',
 }
 SOURCE_ROLES = {'target': '受審文件', 'reference': '參考文件'}
+COMMENT_SOURCE = re.compile(r'\[\[([\w-]+)\]\]', re.ASCII)
 HIGHLIGHT_COLOR = '#c62828'
 
 
@@ -219,6 +220,28 @@ def source_catalog(sources, roles, source_codes):
         codes = ''.join(f'<span class="source-code">{escape(code)}</span>' for code in source_codes[key])
         files.append(f'<li>{codes}<strong>{escape(heading)}</strong>{file_link(path, path.name)}</li>')
     return f'<details class="source-catalog"><summary>文件代號與完整檔名</summary><ul>{"".join(files)}</ul></details>'
+
+
+def comment_source_names(sources, roles, cited):
+    rows = []
+    for key, (path, _) in sources.items():
+        if key not in cited and roles.get(key) != SOURCE_ROLES['reference']:
+            continue
+        code = escape(key)
+        name = escape(path.name)
+        rows.append(f'''<li>
+          <span><span class="source-code">{code}</span>{file_link(path, path.name)}</span>
+          <label>廠商看到的名稱 <input type="text" data-comment-source="{code}" data-file-name="{name}"
+            aria-label="{code} 廠商看到的名稱" placeholder="{name}" maxlength="160" autocomplete="off"></label>
+        </li>''')
+    if not rows:
+        return ''
+    return f'''<section class="overview comment-sources" aria-labelledby="comment-sources-title">
+      <h2 id="comment-sources-title">廠商意見的參考文件名稱</h2>
+      <p>可填文件簡稱和版次，例如 DS rev.GG。留空時使用完整檔名。</p>
+      <ul>{''.join(rows)}</ul>
+      <p id="comment-source-status" role="status"></p>
+    </section>'''
 
 
 def validate_source_page(path, page, source, stack, pdfs):
@@ -441,32 +464,95 @@ def affected_items(issue):
     return values
 
 
-def comment_reference_files(issue, sources, aliases):
+def comment_reference_ids(issue, sources, aliases):
+    destination = issue['comment_placement']['source']
     if 'comment_references' in issue:
         ids = identifier_list(issue['comment_references'], 'comment_references')
         if any(key not in sources for key in ids):
             raise ValueError('Each comment_references entry must be a known source ID.')
-        paths = [sources[key][0] for key in ids]
     else:
         location = required(issue, 'reference_location') if 'reference_location' in issue else ''
-        paths = [aliases[token] for token in source_tokens(location, aliases)[1::2]]
-        paths.extend(sources[shot['source']][0] for shot in issue.get('evidence', []) if shot.get('source') in sources)
-    return list(dict.fromkeys(path.name for path in paths))
+        paths = {aliases[token] for token in source_tokens(location, aliases)[1::2]}
+        ids = [key for key, (path, _) in sources.items() if path in paths]
+        ids.extend(shot['source'] for shot in issue.get('evidence', []) if shot.get('source') in sources)
+    for field in ('comment', 'comment_zh'):
+        if field in issue:
+            for key in COMMENT_SOURCE.findall(required(issue, field)):
+                if key not in sources:
+                    raise ValueError(f'{issue["id"]}: unknown comment source {key!r}.')
+                ids.append(key)
+    return list(dict.fromkeys(key for key in ids if sources[key][0] != sources[destination][0]))
 
 
-def supplier_comment(issue, field, items, prefix, punctuation, general_for, reference_files):
+def comment_names(sources, source_codes, ids):
+    names = {}
+    for key in ids:
+        path, label = sources[key]
+        for name in (*source_codes[key], label, path.name):
+            normalized = name.casefold()
+            names[normalized] = key if names.get(normalized, key) == key else None
+    return {name: key for name, key in names.items() if key is not None}
+
+
+def normalize_comment_sources(text, names, destination, chinese):
+    posting_names = [re.escape(name) for name, key in names.items() if key == destination]
+    posting_names.append(re.escape(f'[[{destination}]]'))
+    alternatives = '|'.join(sorted(posting_names, key=len, reverse=True))
+    revision = r'(?:[ \t]+rev(?:ision)?(?:\.[ \t]*|[ \t]+)[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?'
+    page_pattern = r'(?<![\w-])(?:' + alternatives + r')' + revision + r'\s*(?:p(?:age)?\.?\s*(\d+)|第\s*(\d+)\s*頁)(?!\d)'
+
+    def this_page(match):
+        page = match[1] or match[2]
+        if chinese:
+            return f'本文件第 {page} 頁'
+        start = re.search(r'(?:^|[.!?])\s*$', text[:match.start()]) is not None
+        return f'{"This" if start else "this"} document (p. {page})'
+
+    text = re.sub(page_pattern, this_page, text, flags=re.I | re.ASCII)
+    alternatives = '|'.join(re.escape(name) for name in sorted(names, key=len, reverse=True) if len(name) > 1)
+    pattern = COMMENT_SOURCE.pattern
+    if alternatives:
+        pattern += r'|(?<![\w-])(' + alternatives + r')(?![\w-])' + revision
+
+    def source_token(match):
+        if match[1] == destination:
+            return '本文件' if chinese else 'this document'
+        key = names.get(match[2].casefold()) if match[1] is None else None
+        return f'[[{key}]]' if key and key != destination else match[0]
+
+    return re.sub(pattern, source_token, text, flags=re.I | re.ASCII)
+
+
+def supplier_comment(issue, field, items, general_for, sources, source_codes, references):
+    chinese = field == 'comment_zh'
+    language = 'zh-Hant' if chinese else 'en'
+    hidden = ' hidden' if chinese else ''
+    if chinese and field not in issue:
+        return f'<p class="comment-text" lang="{language}" data-template=""{hidden}></p>'
     comment = required(issue, field)
+    destination = issue['comment_placement']['source']
+    names = comment_names(sources, source_codes, [destination, *references])
+    comment = normalize_comment_sources(comment, names, destination, chinese)
     if any(re.search(r'(?<![\w-])' + re.escape(item) + r'(?![\w-])', comment, flags=re.ASCII) is None for item in items):
+        prefix, punctuation = ('受影響項目：', '。') if chinese else ('Affected items: ', '.')
         comment += '\n' + prefix + ', '.join(items) + punctuation
     if general_for:
         heading = f'[general comment for {general_for}]'
         if not comment.startswith(heading + '\n'):
             comment = heading + '\n' + comment
-    missing_files = [name for name in reference_files if name not in comment]
+    displayed = comment
+    missing_files = []
+    for key in references:
+        token = f'[[{key}]]'
+        name = sources[key][0].name
+        if token in comment:
+            displayed = displayed.replace(token, name)
+        else:
+            missing_files.append(name)
     if missing_files:
-        heading = '參考文件：' if field == 'comment_zh' else 'Reference files:'
-        comment += '\n\n' + heading + '\n' + '\n'.join(f'- {name}' for name in missing_files)
-    return escape(comment)
+        heading = '參考文件：' if chinese else 'Reference files:'
+        displayed += '\n\n' + heading + '\n' + '\n'.join(f'- {name}' for name in missing_files)
+    return f'<p class="comment-text" lang="{language}" data-template="{escape(comment)}"{hidden}>{escape(displayed)}</p>'
 
 
 def comment_destination(issue, sources, items, stack, pdfs):
@@ -621,7 +707,7 @@ def render_finding(issue, classification, aliases):
     return f'<div class="finding finding-lines">{body}</div>'
 
 
-def issue_card(index, issue, shots, label, items, issue_types, classification, *, track, related, aliases, destination=None, annotation='', reference_files=()):
+def issue_card(index, issue, shots, label, items, issue_types, classification, *, track, related, aliases, destination=None, annotation='', comments='', references=()):
     result = {key: escape(required(issue, key)) for key in ('id', 'title')}
     target = source_text(required(issue, 'target_location'), aliases)
     locations = ''
@@ -638,10 +724,9 @@ def issue_card(index, issue, shots, label, items, issue_types, classification, *
     comment_block = ''
     if actionable:
         position, general_for = destination
-        comment = supplier_comment(issue, 'comment', items, 'Affected items: ', '.', general_for, reference_files)
-        comment_zh = supplier_comment(issue, 'comment_zh', items, '受影響項目：', '。', general_for, reference_files) if 'comment_zh' in issue else ''
+        reference_data = escape(json.dumps(references))
         general_note = '<span>共通 comment，貼一次</span>' if general_for else ''
-        comment_block = f'''<div class="comment" id="comment:{result['id']}"{annotation}>
+        comment_block = f'''<div class="comment" id="comment:{result['id']}" data-references="{reference_data}"{annotation}>
         <div class="comment-head">
           <strong>給廠商的審查意見</strong>
           <div class="comment-actions">
@@ -653,8 +738,7 @@ def issue_card(index, issue, shots, label, items, issue_types, classification, *
           </div>
         </div>
         <p class="comment-placement"><strong>建議貼在</strong> {position} {general_note}</p>
-        <p class="comment-text" lang="en">{comment}</p>
-        <p class="comment-text" lang="zh-Hant" hidden>{comment_zh}</p>
+        {comments}
         <p class="missing-comment" hidden>尚未提供此語言的審查意見。</p>
         <label class="comment-approval" hidden>註解決定 <select class="annotation-choice" aria-label="註解決定：{result['title']}"><option value="">待確認</option><option value="approve">同意</option><option value="skip">不需要</option></select></label>
       </div>'''
@@ -749,6 +833,7 @@ def render(args):
     nav['cleared'] = []
     cleared = []
     identifiers = {}
+    cited = set()
     default_label = required(payload, 'identifier_label') if 'identifier_label' in payload else '識別碼'
     item_types = payload.get('item_types', {})
     if not isinstance(item_types, dict):
@@ -767,17 +852,21 @@ def render(args):
                 validate_delivery_issue(issue, classification)
             destination = None
             annotation = ''
-            reference_files = []
+            references = []
+            comments = ''
             if classification in VENDOR_ACTION:
                 destination = comment_destination(issue, sources, items, stack, pdfs)
                 annotation = annotation_destination(issue, sources, pdfs, fingerprints)
-                reference_files = comment_reference_files(issue, sources, aliases)
+                references = comment_reference_ids(issue, sources, aliases)
+                cited.update(references)
+                comments = ''.join(supplier_comment(issue, field, items, destination[1], sources, source_codes, references)
+                                   for field in ('comment', 'comment_zh'))
                 for item in items:
                     identifiers.setdefault((label, item), []).append((index, key))
             shots = '\n'.join(evidence_card(item, sources, folder, stack, pdfs) for item in issue.get('evidence', []))
             card = issue_card(index, issue, shots, label, items, issue_types, classification,
                               track=track, related=connections[key], aliases=aliases, destination=destination,
-                              annotation=annotation, reference_files=reference_files)
+                              annotation=annotation, comments=comments, references=references)
             entry = navigation_item(index, key, required(issue, 'title'))
             if classification == 'no-issue':
                 cleared.append(card)
@@ -799,6 +888,8 @@ def render(args):
         document=escape(required(payload, 'document')),
         summary=escape(required(payload, 'summary')),
         toc=render_navigation(nav),
+        comment_source_names=comment_source_names(sources, roles, cited),
+        comment_names_script=ASSET.with_name('report-comment-names.js').read_text(encoding='utf-8'),
         overview=report_overview(identifiers, inventories, default_label, source_catalog(sources, roles, source_codes), coverage, sources),
         issues=render_tracks(cards),
         cleared=render_cleared(cleared),
