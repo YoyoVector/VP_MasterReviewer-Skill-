@@ -677,7 +677,6 @@ export async function createLauncher({ workspace, dependencies = {} }) {
       }
       const threadId = state.threadId;
       const scheme = ideScheme;
-      await keepAlive.stop('opened');
       try {
         await desktop('open', `${scheme}://openai.chatgpt/local/${threadId}`);
       } catch {

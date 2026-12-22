@@ -335,7 +335,6 @@ function updateKeepAlive(status) {
     waiting: status.nextAt ? `下次 ${localTime(status.nextAt)} 發送` : `本輪將於 ${localTime(status.endsAt)} 結束`,
     sending: '正在原對話發送「請稍等」',
     stopped: '續留已停止',
-    opened: '已停止續留，可在 VS Code 繼續原對話',
     finished: '本輪續留時間已到',
     failed: '未能續接原對話，已停止自動發送',
     disconnected: '啟動器畫面已離線，續留已停止',
