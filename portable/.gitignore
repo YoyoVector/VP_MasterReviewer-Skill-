@@ -1,0 +1,4 @@
+.cache/
+dist/
+data/
+__pycache__/

@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light;
+  font-family: "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  color: #203044;
+  background: #ebf1f5;
+  --line: #a7b6c4;
+  --navy: #193c66;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: clamp(12px, 4vw, 40px); }
+main { max-width: 900px; margin: auto; background: #fff; padding: clamp(17px, 3vw, 30px); border: 1px solid var(--line); border-radius: 17px; }
+h1 { margin: 0; font-size: clamp(23px, 5vw, 32px); }
+h2 { margin: 0; font-size: 20px; }
+header, .login, .field-head, .actions, .section-head, .timer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+header, .field-head, .section-head { justify-content: space-between; }
+.muted, .login { color: #4f6274; }
+p { line-height: 1.55; }
+button, .button, select, textarea { font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+button, .button { cursor: pointer; padding: 7px 12px; min-height: 37px; text-decoration: none; }
+button:disabled { opacity: .55; cursor: default; }
+button:hover:not(:disabled), .button:hover { border-color: var(--navy); }
+:focus-visible { outline: 3px solid #517da9; outline-offset: 2px; }
+select { padding: 7px 9px; min-width: 0; }
+textarea { width: 100%; resize: vertical; padding: 9px; line-height: 1.45; }
+.sources, .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.settings { margin: 14px 0; }
+.settings label { display: grid; gap: 6px; }
+.field-head { margin-bottom: 6px; }
+label { font-weight: 650; }
+.check { display: flex; gap: 8px; align-items: baseline; margin: 15px 0; font-weight: 450; }
+.primary { color: #fff; background: var(--navy); border-color: var(--navy); font-weight: 700; }
+.status { padding: 10px 12px; background: #eef3f7; border-radius: 8px; min-height: 45px; margin-bottom: 0; }
+.status[data-error] { color: #8a2727; background: #faecec; }
+#results { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+#dialogue { display: grid; gap: 12px; margin-top: 18px; }
+#ask-form { display: grid; gap: 8px; justify-items: start; }
+#messages:empty { display: none; }
+#messages article { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 12px; }
+#messages p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 7px 0; }
+.timer small { flex-basis: 100%; }
+[hidden] { display: none !important; }
+@media (max-width: 640px) { .sources { grid-template-columns: minmax(0, 1fr); } }

@@ -4,6 +4,8 @@
 
 在 Windows 開啟本機 HTML 啟動器，選取受審文件、參考資料及分析工具後，可用 GPT (codex) 或 Claude (Claude Code) 產生離線 HTML 審查報告。也可以在兩個工具的對話直接提供本機路徑。報告左欄可篩選比對問題、受審文件本身的問題及參考文件本身的問題。點文件代號可查完整檔名，點覆蓋總覽的 Tag 數字可查核對清單。
 
+獨立的 Windows x64 可攜版及其建置方式見 [portable](portable/README.md)。[設計與驗收紀錄](portable/DESIGN.md) 說明本機取證、ChatGPT 訂閱登入和續問。
+
 「AI 已檢查／無需處理」收合顯示已釐清的項目。AI 填寫審查結果，HTML 由同一份樣板與欄位驗證產生。
 
 **首次使用**可在瀏覽器開啟 [HTML 報告範例](reviewer-owl/examples/review-demo.html)試用。逐項勾選會即時儲存，展開「我的 comment」可輸入並儲存個人備註。用同一瀏覽器重開同一路徑的報告可接續審查。

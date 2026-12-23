@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reviewer Owl 可攜版</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Reviewer Owl 可攜版</h1>
+      <div class="login"><span id="connection" role="status">正在確認登入</span><button id="login" type="button" disabled>登入 ChatGPT</button></div>
+    </header>
+    <p class="muted">選取本機 PDF。原件和 OCR 全文留在電腦上，GPT 只會收到核對所需的短證據。</p>
+    <form id="review-form">
+      <div class="sources">
+        <div>
+          <div class="field-head"><label for="targets">受審文件</label><button type="button" data-pick="target">選取 PDF</button></div>
+          <textarea id="targets" rows="4" placeholder="每行一個本機 PDF 路徑" required></textarea>
+        </div>
+        <div>
+          <div class="field-head"><label for="references">參考資料</label><button type="button" data-pick="reference">選取 PDF</button></div>
+          <textarea id="references" rows="4" placeholder="每行一個本機 PDF 路徑"></textarea>
+        </div>
+      </div>
+      <div class="settings">
+        <label>模型<select id="model" disabled><option value="">登入後可選擇</option></select></label>
+        <label>推理強度<select id="effort"><option value="">模型預設</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="xhigh">最高</option></select></label>
+      </div>
+      <label class="check"><input id="auto-keep" type="checkbox">審查完成後自動送出等候訊息，會使用 ChatGPT 訂閱額度</label>
+      <div class="actions">
+        <button id="start" type="submit" class="primary" disabled>開始審查</button>
+        <button id="stop" type="button" hidden>停止審查</button>
+        <button id="demo" type="button">載入虛構測試 PDF</button>
+      </div>
+    </form>
+    <p id="status" role="status" class="status">選擇受審文件後就可以開始。</p>
+    <section id="results" hidden>
+      <div class="section-head">
+        <h2>審查報告</h2>
+        <div class="actions"><button id="open-report" type="button">開啟 HTML</button><a id="download" class="button">下載</a></div>
+      </div>
+      <div id="dialogue" hidden>
+        <h2>繼續這次審查</h2>
+        <div id="messages" aria-live="polite"></div>
+        <form id="ask-form">
+          <label for="question">針對這份報告提問</label>
+          <textarea id="question" rows="2" maxlength="1600" required placeholder="例如，第 1 則問題要怎麼回覆廠商？"></textarea>
+          <button id="ask" type="submit" class="primary">問 GPT</button>
+        </form>
+        <div class="timer">
+          <label for="interval">續留間隔</label>
+          <select id="interval"></select>
+          <button id="keep-start" type="button">開始續留</button>
+          <button id="keep-stop" type="button" hidden>停止續留</button>
+          <small id="keep-status" class="muted">續留會送出簡短訊息並使用訂閱額度。</small>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
